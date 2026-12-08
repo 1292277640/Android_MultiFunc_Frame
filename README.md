@@ -62,6 +62,35 @@ adb shell am start -n com.example.frame/.FrameActivity
 
 The app starts in landscape fullscreen and hides the system bars. Photos and music appear automatically within ~1 second.
 
+## 📁 Where to put photos & music / 照片和音乐放哪里
+
+所有内容都放在平板内部存储的 **`/sdcard/frame/`** 目录下。用 USB 数据线连电脑（MTP 文件传输）打开这个目录，或者用 `adb push` 拷进去：
+
+| 放什么 / What | 目录 / Folder | 支持格式 / Formats |
+|---|---|---|
+| 照片 / Photos | `/sdcard/frame/photos/` | `.jpg` `.jpeg` `.png` `.webp` `.bmp` |
+| 音乐 / Music | `/sdcard/frame/music/` | `.mp3` `.m4a` `.mp4` `.aac` `.ogg` `.wav` `.flac` `.mid` `.amr` `.wma` `.mka` `.ape` `.aiff` |
+| 页面 / UI | `/sdcard/frame/frame.html` | 主页面，改完直接覆盖即可热更新 |
+| 壁纸 / Wallpapers | `/sdcard/frame/bg1.jpg` ~ `bg4.jpg` | 没有照片时的默认背景 |
+
+**要点 / Notes:**
+- 子目录名必须是 `photos` 和 `music`（小写、复数），别放错地方。
+- 文件名可以任意（包括中文），代码会自动扫描，不需要按 `photo1.jpg` 这样编号。
+- 文件复制完成后约 1 秒会自动出现在画框上；**不用重启 App**。
+- 复制过程中不会把"半个文件"加进列表——文件大小和修改时间稳定 3 次扫描后才认定复制完成。
+- 大照片没关系：App 会自动生成缩略图轮播，不会吃掉内存。
+
+用 MTP 拖拽：
+```
+此电脑 → 平板设备 → 内部存储 → frame → photos / music
+```
+
+用命令行：
+```bash
+adb push 照片.jpg /sdcard/frame/photos/
+adb push 歌曲.flac /sdcard/frame/music/
+```
+
 ## ⚙️ Configuration / 配置
 
 Everything you'd normally edit lives at the **top of `frame.html`** in a clearly marked config block:
