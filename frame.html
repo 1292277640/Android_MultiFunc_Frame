@@ -1,0 +1,891 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,user-scalable=no">
+<title id="pagetitle">Photo Frame</title>
+<style>
+*{margin:0;padding:0;box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html,body{width:100%;height:100%;overflow:hidden;background:#0a0e17;font-family:-webkit-system-font,"Helvetica Neue",Arial,sans-serif;color:#fff}
+#stage{position:relative;width:100%;height:100%;overflow:hidden}
+.bg{position:absolute;top:0;left:0;width:100%;height:100%;background-size:cover;background-position:center;opacity:0;transition:opacity 1.6s ease}
+.bg.on{opacity:1}
+#veil{position:absolute;top:0;left:0;width:100%;height:100%;background:linear-gradient(180deg,rgba(6,10,20,.30) 0%,rgba(6,10,20,.06) 30%,rgba(6,10,20,.08) 60%,rgba(6,10,20,.55) 100%)}
+/* 布局原则：所有卡片贴边，中心留空。padding-right 给右侧音乐栏让位 */
+#wrap{position:relative;width:100%;height:100%;display:flex;flex-direction:column;padding:0}
+#top{display:flex;justify-content:space-between;align-items:flex-start;flex:0 0 auto}
+#loc{font-size:2.4vh;letter-spacing:.2em;opacity:.85;font-weight:300}
+#loc b{font-weight:600;letter-spacing:.04em}
+#upd{font-size:1.6vh;opacity:.55;letter-spacing:.08em;margin-top:.6vh}
+#tag{font-size:1.6vh;opacity:.5;letter-spacing:.1em;cursor:pointer;padding:.6vh 1.2vw;margin:-.6vh -1.2vw}
+#errbar{position:absolute;left:50%;top:2vh;transform:translateX(-50%);max-width:80vw;background:rgba(200,40,40,.94);color:#fff;border-radius:1.2vh;padding:1.2vh 2vw;font-size:1.5vh;z-index:40;display:none;line-height:1.7;word-break:break-all}
+#updbar{position:absolute;left:50%;top:2vh;transform:translateX(-50%);background:rgba(255,214,138,.92);color:#1a1206;border-radius:1.2vh;padding:1vh 2vw;font-size:1.6vh;font-weight:500;z-index:30;display:none;cursor:pointer;box-shadow:0 4px 18px rgba(0,0,0,.35)}
+#tag:active{opacity:.9}
+#tip{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);background:rgba(10,16,28,.9);border:1px solid rgba(255,255,255,.15);border-radius:1.2vh;padding:1.4vh 2.4vw;font-size:1.7vh;opacity:.95;z-index:20;display:none;text-align:center;line-height:1.8}
+#mid{flex:1;display:flex;align-items:center;min-height:0;padding-right:205px;box-sizing:border-box}
+/* 左列：时间在上，天气卡正下方（原尺寸 20vw × 26vh） */
+#leftcol{display:none}
+#clockbox{flex:0 0 auto;text-align:center;width:100%}
+#gap{flex:1 1 auto;min-width:2vw}
+#time{font-size:8.6vh;line-height:.94;font-weight:200;letter-spacing:-.02em;font-variant-numeric:tabular-nums;text-shadow:0 4px 30px rgba(0,0,0,.3)}
+#time .sec{font-size:18px;opacity:.7;vertical-align:baseline;margin-left:2px}
+#date{font-size:13px;font-weight:300;opacity:.9;margin-top:4px;letter-spacing:.04em}
+#week{color:#ffd68a;font-weight:500}
+.panel{background:rgba(10,16,28,.34);border:1px solid rgba(255,255,255,.13);border-radius:1.8vh;padding:2vh 2.2vw;-webkit-backdrop-filter:blur(8px)}
+/* 右列：24H 图表卡 */
+#rightcol{position:absolute;right:0;top:0;bottom:0;width:205px;z-index:5;display:flex;flex-direction:column;gap:0;padding:0 0 0 4px;box-sizing:border-box}
+#now{flex:0 0 auto;width:100%;height:auto;display:flex;align-items:center;gap:9px;padding:11px 8px;border-radius:0;border:none;border-top:1px solid rgba(255,255,255,.14)}
+#nowicon{width:44px;height:44px;flex:0 0 auto}
+#nowtxt{min-width:0;white-space:nowrap}
+#nowtemp{font-size:34px;font-weight:200;line-height:1;font-variant-numeric:tabular-nums}
+#nowtemp sup{font-size:14px;opacity:.75;vertical-align:top}
+#nowdesc{font-size:13px;opacity:.85;margin-top:3px}
+#nowmeta{font-size:11px;opacity:.62;margin-top:5px;line-height:1.45}
+#nowmeta span{display:block;white-space:nowrap}
+#chartbox{flex:0 0 auto;width:100%;height:16vh;overflow:hidden;padding:1vh .6vw .5vh;box-sizing:border-box;border-radius:0;border:none;border-left:none;border-top:1px solid rgba(255,255,255,.14);display:flex;flex-direction:column}
+#charttitle{font-size:11px;opacity:.7;letter-spacing:.06em;margin-bottom:2px}
+#chart{width:100%;flex:1 1 auto;min-height:0;display:block}
+#bottomrow{flex:0 0 auto;display:flex;align-items:stretch;gap:0;padding:0}
+#week7wrap{flex:1 1 auto;min-width:0;margin-right:201px;padding:0;box-sizing:border-box;display:flex;align-items:flex-end}
+#week7{display:flex;gap:0;flex:1 1 auto;min-width:0;margin-top:0}
+.day{flex:0 0 14.2857%;width:14.2857%;min-width:0;overflow:hidden;text-align:center}
+.day{background:rgba(10,16,28,.34);border:none;border-right:1px solid rgba(255,255,255,.1);border-radius:0;padding:.4vh .15vw}
+.day .d{font-size:1.7vh;opacity:.8}
+.day .ir{display:flex;align-items:center;justify-content:center;gap:.35vw;margin:.1vh 0}
+.day .i{width:3.4vh;height:3.4vh;flex:0 0 auto}
+.day .p{font-size:1.35vh;color:#7fc7ff;opacity:.85;white-space:nowrap}
+.day .t{font-size:1.85vh;font-variant-numeric:tabular-nums;white-space:nowrap;line-height:1.15;overflow:hidden}
+.day .hi{font-weight:600}
+.day .lo{opacity:.55}
+/* ---- 音乐栏（最右侧，竖排列表） ---- */
+#music{flex:1 1 auto;min-height:0;border-top:1px solid rgba(255,255,255,.14);background:rgba(10,16,28,.36);border-left:none;border-right:none;border-bottom:1px solid rgba(255,255,255,.14);-webkit-backdrop-filter:blur(8px);display:flex;flex-direction:column;padding:1.6vh 1.1vw 1.4vh}
+#mtitle{white-space:nowrap;font-size:13px;font-size:1.8vh;letter-spacing:.16em;opacity:.7;font-weight:400;flex:0 0 auto}
+#mtitle b{color:#ffd68a;font-weight:600}
+#mtitleText{white-space:nowrap}
+#langbtn{float:right;opacity:.55;font-size:1.4vh;letter-spacing:0;cursor:pointer;border:1px solid rgba(255,255,255,.18);border-radius:.5vh;padding:0 .5vw;line-height:1.4}
+#langbtn:active{opacity:1;background:rgba(255,214,138,.18)}
+#mlist{flex:1 1 auto;overflow-y:auto;overflow-x:hidden;-webkit-overflow-scrolling:touch;margin:1vh 0;min-height:0}
+.mi{display:flex;align-items:center;gap:.5vw;padding:.85vh .5vw;font-size:1.6vh;opacity:.72;border-radius:.8vh;white-space:nowrap}
+.mi .n{flex:0 0 auto;width:2.6vh;opacity:.42;font-variant-numeric:tabular-nums;font-size:1.4vh}
+.mi .t{flex:1 1 auto;overflow:hidden;text-overflow:ellipsis}
+.mi.on{opacity:1;background:rgba(255,214,138,.16);color:#ffd68a}
+.mi.on .n{opacity:.8}
+.mempty{font-size:1.5vh;opacity:.4;line-height:1.9;padding-top:1vh}
+#mbar{flex:0 0 auto;height:.5vh;background:rgba(255,255,255,.14);border-radius:.4vh;overflow:hidden;margin-bottom:.8vh}
+#mfill{height:100%;width:0;background:#ffd68a;transition:width .4s linear}
+#mnow{flex:0 0 auto;font-size:11px;opacity:.62;margin-bottom:6px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#mctrl{flex:0 0 auto;display:flex;gap:.6vw;justify-content:center}
+#mctrl button{flex:1 1 0;height:3.6vh;background:rgba(255,255,255,.07);border:1px solid rgba(255,255,255,.13);border-radius:.9vh;padding:.7vh .5vh;line-height:1}
+#mctrl button:active{background:rgba(255,214,138,.2)}
+#mctrl svg{display:block;width:100%;height:100%}
+/* 音量：直接调系统 STREAM_MUSIC */
+#mvol{flex:0 0 auto;display:flex;align-items:center;gap:.5vw;margin-top:.7vh}
+#mvol button{flex:0 0 auto;width:3.2vh;height:2.6vh;background:rgba(255,255,255,.07);border:1px solid rgba(255,255,255,.13);border-radius:.8vh;color:#fff;font-size:1.6vh;line-height:1;padding:0}
+#mvol button:active{background:rgba(255,214,138,.2)}
+#mvtxt{flex:1 1 auto;text-align:center;font-size:1.5vh;opacity:.65;font-variant-numeric:tabular-nums}
+#err{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);font-size:2vh;color:#ffb4b4;display:none;text-align:center;line-height:1.8}
+/* 状态文字放到顶部右侧（顶部条内），避开底部 7 天预报 */
+#topright{text-align:right}
+#net{font-size:1.4vh;opacity:.45;margin-top:.6vh}
+/* 全屏提示放中间空白区，4 秒后自动淡出 */
+</style>
+</head>
+<body>
+<div id="stage">
+  <div class="bg on" id="bg0"></div>
+  <div class="bg" id="bg1"></div>
+  <div id="veil"></div>
+  <div id="wrap">
+    <div id="mid">
+      <div id="gap"></div>
+      <div id="rightcol">
+        <div id="clockbox">
+          <div id="time"><span id="hm">00:00</span><span class="sec" id="ss">:00</span></div>
+          <div id="date"></div>
+        </div>
+        <div id="now" class="panel">
+          <div id="nowicon"></div>
+          <div id="nowtxt">
+            <div id="nowtemp"></div>
+            <div id="nowdesc"></div>
+            <div id="nowmeta"></div>
+          </div>
+        </div>
+        <div id="music">
+          <div id="mtitle"><span id="mtitleText">音乐</span> <b id="mcount"></b><span id="langbtn" title="Language / 语言">中</span></div>
+          <div id="mlist"></div>
+          <div id="mbar"><div id="mfill"></div></div>
+          <div id="mnow">未播放</div>
+          <div id="mctrl">
+            <button id="mprev" title="上一首"><svg viewBox="0 0 24 24" width="100%" height="100%"><path d="M7 5h2.5v14H7zM19 5v14l-9-7z" fill="#fff"/></svg></button>
+            <button id="mplay" title="播放/暂停"><svg viewBox="0 0 24 24" width="100%" height="100%"><path id="mpPlay" d="M7 4l13 8-13 8z" fill="#fff" style="display:none"/><path id="mpPause" d="M7 5h3.5v14H7zM13.5 5H17v14h-3.5z" fill="#fff"/></svg></button>
+            <button id="mnext" title="下一首"><svg viewBox="0 0 24 24" width="100%" height="100%"><path d="M14.5 5H17v14h-2.5zM5 5l9 7-9 7z" fill="#fff"/></svg></button>
+          </div>
+          <div id="mvol">
+            <button id="mvdn" title="减小音量">−</button>
+            <span id="mvtxt">100</span>
+            <button id="mvup" title="增大音量">+</button>
+          </div>
+        </div>
+        <div id="chartbox" class="panel">
+          <div id="charttitle">24H 温度 / 降水概率</div>
+          <div id="chart"></div>
+        </div>
+      </div>
+    </div>
+    <div id="bottomrow">
+      <div id="week7wrap"><div id="week7"></div></div>
+    </div>
+  </div>
+  <div id="err"></div>
+  <div id="tip"></div>
+  <div id="updbar">页面已更新 · 点此重载</div>
+  <div id="errbar"></div>
+</div>
+<!-- 安全网：必须独立成块。若和主逻辑同块，主逻辑有语法错时本块也不执行，onerror 就注册不上了 -->
+<script>
+/* 出错时把错误显示在页面顶部，而不是一片空白让人摸不着头脑 */
+window.onerror=function(m,l){
+  try{
+    var b=document.getElementById('errbar');
+    if(b){
+      var D=(typeof I18N!=='undefined'&&typeof CUR_LANG!=='undefined')?(I18N[CUR_LANG]||I18N.zh):null;
+      var L=function(k,fb){return D?D[k]:fb;};
+      b.innerHTML=L('errHead','页面脚本出错：')+String(m)+(l?'（第 '+l+' 行）':'')+
+        '<br>'+L('errReason','常见原因：手改 frame.html 漏了引号/括号，或保存时文件被截断。')+
+        '<br>'+L('errRecover','恢复：把完整版 frame.html 重新拷回 /sdcard/frame/frame.html');
+      b.style.display='block';
+    }
+  }catch(e){}
+  return false;
+};
+/* 把 PX 里的像素尺寸换算成 vh/vw 并套用到元素上 */
+function applyPX(){
+  try{
+    /* 直接用 px（不换算 vh/vw）—— 这台设备上 vw 基准不准（实测 1463 而非 976），
+       而且分辨率固定，px 最直观可控。 */
+    var e;
+    e=document.getElementById('time');  if(e)e.style.fontSize=PX.timeSize+'px';
+    e=document.getElementById('ss');    if(e)e.style.fontSize=PX.secSize+'px';
+    e=document.getElementById('date');  if(e)e.style.fontSize=PX.dateSize+'px';
+    e=document.getElementById('now');
+    if(e)e.style.height=PX.weatherH+'px';
+    e=document.getElementById('rightcol');
+    if(e)e.style.width=PX.musicW+'px';
+    e=document.getElementById('chartbox');
+    if(e)e.style.height=PX.chartH+'px';
+    /* 7 天卡的退让量由 CSS 控制（.day 严格 1/7 铺满，margin-right 补右列 padding） */
+    e=document.getElementById('mid');
+    if(e)e.style.paddingRight=PX.musicW+'px';
+  }catch(e){}
+}
+window.addEventListener('resize',function(){setTimeout(applyPX,100);},false);
+
+/* 应用配置区的样式覆盖（STYLE / CSS_EXTRA）。
+   必须等 DOMContentLoaded —— 本块在配置区定义之前执行，
+   那时 STYLE / CSS_EXTRA 还没赋值。 */
+document.addEventListener('DOMContentLoaded',function(){
+  try{ applyPX(); }catch(e){}
+  try{
+    if(typeof STYLE==='object'&&STYLE){
+      for(var k in STYLE){
+        var e=document.querySelector(k);
+        if(e)e.style.cssText+=';'+STYLE[k];
+      }
+    }
+    if(typeof CSS_EXTRA==='string'&&CSS_EXTRA){
+      var t=document.createElement('style');
+      t.type='text/css';
+      t.appendChild(document.createTextNode(CSS_EXTRA));
+      document.getElementsByTagName('head')[0].appendChild(t);
+    }
+  }catch(e){}
+},false);
+</script>
+
+<script>
+/* 内嵌兜底数据（生成时写入，无网时用） */
+/*__SEED_START__*/
+var SEED = {"city":"珠海","updated":"12-07 23:15","temp":25,"code":51,"desc":"毛毛雨","meta":"<span>体感 29°</span><span>湿度 94%</span><span>风速 12 km/h</span>","hourly":[{"h":"00","t":25,"p":0},{"h":"01","t":25,"p":0},{"h":"02","t":25,"p":2},{"h":"03","t":25,"p":7},{"h":"04","t":25,"p":13},{"h":"05","t":25,"p":18},{"h":"06","t":25,"p":21},{"h":"07","t":25,"p":23},{"h":"08","t":26,"p":27},{"h":"09","t":27,"p":34},{"h":"10","t":28,"p":43},{"h":"11","t":28,"p":53},{"h":"12","t":28,"p":64},{"h":"13","t":28,"p":76},{"h":"14","t":28,"p":84},{"h":"15","t":27,"p":86},{"h":"16","t":27,"p":84},{"h":"17","t":26,"p":76},{"h":"18","t":25,"p":59},{"h":"19","t":25,"p":37},{"h":"20","t":25,"p":20},{"h":"21","t":25,"p":13},{"h":"22","t":25,"p":11},{"h":"23","t":25,"p":12}],"daily":[{"d":"周一","c":53,"h":28,"l":24},{"d":"周二","c":95,"h":24,"l":20},{"d":"周三","c":95,"h":20,"l":17},{"d":"周四","c":95,"h":18,"l":16},{"d":"周五","c":51,"h":21,"l":17},{"d":"周六","c":53,"h":24,"l":18},{"d":"周日","c":3,"h":20,"l":15}]};
+/*__SEED_END__*/var BGS = ["bg1.jpg", "bg2.jpg", "bg3.jpg", "bg4.jpg"];
+/* ===================================================================
+   ↓↓↓  配置区：直接改这几行，改完拷回平板，点右上角标题即可重载  ↓↓↓
+   =================================================================== */
+var CITY = '珠海';          // 城市名（显示用）
+var LAT  = 22.271;          // 纬度
+var LON  = 113.576;         // 经度
+
+/* 界面语言：'auto' 跟随系统语言，或强制指定 'zh' / 'en' / 'ja' / 'ko'
+   运行时也可点音乐标题右侧的小语言按钮循环切换（选择会记住，优先级低于这里的强制值）。 */
+var LANG = 'auto';
+
+/* ===================================================================
+   多语言字典：想加语言就在这里加一项，并把 LANG 设为对应代码即可。
+   =================================================================== */
+var I18N = {
+  zh:{
+    title:'电子画框', music:'音乐', notPlaying:'未播放', prev:'上一首', playpause:'播放/暂停', next:'下一首',
+    volDown:'减小音量', volUp:'增大音量', chartBase:'24H 温度 / 降水概率', chartFmt:'24H {a}~{b}° · 降水概率',
+    updated:'数据 {s}', emptyMusic:'把音乐文件放进<br>/sdcard/frame/music/<br>（电脑：MTP 拖入）<br><br>mp3 m4a mp4 aac ogg<br>wav flac mid amr wma<br>mka opus ape aiff',
+    updating:'更新中…', online:'在线 · {s}', offline:'离线 · 缓存数据', timeout:'超时 · 缓存数据', noNet:'网络不可用 · 缓存数据',
+    cacheUpdating:'缓存数据 · 正在更新…', fetching:'正在获取天气…', parseFail:'解析失败',
+    reloading:'正在重载…', updateBar:'页面已更新 · 点此重载',
+    errHead:'页面脚本出错：', errReason:'常见原因：手改 frame.html 漏了引号/括号，或保存时文件被截断。',
+    errRecover:'恢复：把完整版 frame.html 重新拷回 /sdcard/frame/frame.html', renderErr:'渲染错误: ',
+    feels:'体感', humidity:'湿度', windSpeed:'风速', wind:'风', kmh:'km/h', dateFmt:'{m}月{d}日', label:'中',
+    wx:{clear:'晴',partly:'晴间多云',cloudy:'多云',overcast:'阴',fog:'雾',drizzle:'毛毛雨',rain:'雨',snow:'雪',shower:'阵雨',snowshow:'阵雪',thunder:'雷阵雨',cloud:'云'},
+    dirs:['北','东北','东','东南','南','西南','西','西北'],
+    week:['周日','周一','周二','周三','周四','周五','周六']
+  },
+  en:{
+    title:'Photo Frame', music:'Music', notPlaying:'Not playing', prev:'Previous', playpause:'Play / Pause', next:'Next',
+    volDown:'Volume down', volUp:'Volume up', chartBase:'24H temp / rain chance', chartFmt:'24H {a}~{b}° · rain {s}%',
+    updated:'Updated {s}', emptyMusic:'Drop music files into<br>/sdcard/frame/music/<br>(via USB / MTP)<br><br>mp3 m4a mp4 aac ogg<br>wav flac mid amr wma<br>mka opus ape aiff',
+    updating:'Updating…', online:'Online · {s}', offline:'Offline · cached', timeout:'Timeout · cached', noNet:'No network · cached',
+    cacheUpdating:'Cached · updating…', fetching:'Fetching weather…', parseFail:'Parse error',
+    reloading:'Reloading…', updateBar:'Page updated · tap to reload',
+    errHead:'Script error: ', errReason:'Common cause: a missing quote/bracket in frame.html, or a truncated file.',
+    errRecover:'Recovery: copy the full frame.html back to /sdcard/frame/frame.html', renderErr:'Render error: ',
+    feels:'Feels', humidity:'Humidity', windSpeed:'Wind', wind:'', kmh:' km/h', dateFmt:'{m}/{d}', label:'EN',
+    wx:{clear:'Clear',partly:'Mostly clear',cloudy:'Cloudy',overcast:'Overcast',fog:'Fog',drizzle:'Drizzle',rain:'Rain',snow:'Snow',shower:'Showers',snowshow:'Snow showers',thunder:'Thunderstorm',cloud:'Cloudy'},
+    dirs:['N','NE','E','SE','S','SW','W','NW'],
+    week:['Sun','Mon','Tue','Wed','Thu','Fri','Sat']
+  },
+  ja:{
+    title:'フォトフレーム', music:'音楽', notPlaying:'再生なし', prev:'前へ', playpause:'再生 / 一時停止', next:'次へ',
+    volDown:'音量 −', volUp:'音量 +', chartBase:'24H 気温 / 降水確率', chartFmt:'24H {a}~{b}° · 降水確率',
+    updated:'更新 {s}', emptyMusic:'音楽ファイルを<br>/sdcard/frame/music/ へ<br>（USB / MTP で転送）<br><br>mp3 m4a mp4 aac ogg<br>wav flac mid amr wma<br>mka opus ape aiff',
+    updating:'更新中…', online:'オンライン · {s}', offline:'オフライン · キャッシュ', timeout:'タイムアウト · キャッシュ', noNet:'ネットワークなし · キャッシュ',
+    cacheUpdating:'キャッシュ · 更新中…', fetching:'天気を取得中…', parseFail:'解析エラー',
+    reloading:'再読み込み中…', updateBar:'ページが更新されました · タップで再読み込み',
+    errHead:'スクリプトエラー：', errReason:'原因：frame.html の引用符・括弧の漏れ、またはファイルの途中切れ。',
+    errRecover:'復旧：完全版 frame.html を /sdcard/frame/frame.html に戻してください', renderErr:'描画エラー: ',
+    feels:'体感', humidity:'湿度', windSpeed:'風速', wind:'風', kmh:' km/h', dateFmt:'{m}月{d}日', label:'日',
+    wx:{clear:'晴れ',partly:'晴れ時々くもり',cloudy:'くもり',overcast:'曇り',fog:'霧',drizzle:'小雨',rain:'雨',snow:'雪',shower:'にわか雨',snowshow:'にわか雪',thunder:'雷雨',cloud:'くもり'},
+    dirs:['北','北東','東','南東','南','南西','西','北西'],
+    week:['日','月','火','水','木','金','土']
+  },
+  ko:{
+    title:'포토 프레임', music:'음악', notPlaying:'재생 중 아님', prev:'이전 곡', playpause:'재생 / 일시정지', next:'다음 곡',
+    volDown:'볼륨 낮추기', volUp:'볼륨 높이기', chartBase:'24H 기온 / 강수확률', chartFmt:'24H {a}~{b}° · 강수확률',
+    updated:'업데이트 {s}', emptyMusic:'음악 파일을<br>/sdcard/frame/music/ 에 넣으세요<br>(USB / MTP 전송)<br><br>mp3 m4a mp4 aac ogg<br>wav flac mid amr wma<br>mka opus ape aiff',
+    updating:'업데이트 중…', online:'온라인 · {s}', offline:'오프라인 · 캐시', timeout:'시간 초과 · 캐시', noNet:'네트워크 없음 · 캐시',
+    cacheUpdating:'캐시 · 업데이트 중…', fetching:'날씨 가져오는 중…', parseFail:'파싱 오류',
+    reloading:'다시 불러오는 중…', updateBar:'페이지 업데이트됨 · 눌러서 새로고침',
+    errHead:'스크립트 오류: ', errReason:'원인: frame.html 의 따옴표·괄호 누락 또는 파일 잘림.',
+    errRecover:'복구: 전체 frame.html 을 /sdcard/frame/frame.html 에 다시 넣으세요', renderErr:'렌더 오류: ',
+    feels:'체감', humidity:'습도', windSpeed:'바람', wind:'', kmh:' km/h', dateFmt:'{m}월 {d}일', label:'한',
+    wx:{clear:'맑음',partly:'대체로 맑음',cloudy:'구름 많음',overcast:'흐림',fog:'안개',drizzle:'이슬비',rain:'비',snow:'눈',shower:'소나기',snowshow:'눈보라',thunder:'뇌우',cloud:'구름'},
+    dirs:['북','북동','동','남동','남','남서','서','북서'],
+    week:['일','월','화','수','목','금','토']
+  }
+};
+var CUR_LANG='zh';
+function __t(k,v){
+  function get(d){var x=d,pp=k.split('.');for(var i=0;i<pp.length;i++){x=x?x[pp[i]]:undefined;}return x;}
+  var s=get(I18N[CUR_LANG]||I18N.zh);
+  if(s===undefined)s=get(I18N.zh);
+  if(typeof s!=='string')return s;
+  if(v)for(var p in v)s=s.split('{'+p+'}').join(v[p]);
+  return s;
+}
+function setLangs(){var p=['zh','en','ja','ko'];if(p.indexOf(CUR_LANG)<0)return;
+  var e=document.getElementById('langbtn');if(e)e.textContent=I18N[CUR_LANG].label;}
+function applyLang(){
+  var d=I18N[CUR_LANG]||I18N.zh;
+  var set=function(id,txt){var e=document.getElementById(id);if(e)e.textContent=txt;};
+  set('pagetitle',d.title); set('mtitleText',d.music); set('mnow',mCurName||d.notPlaying);
+  set('updbar',d.updateBar); /* 按钮是 SVG，只改 title，不动内容 */
+  var bt={mprev:d.prev,mplay:d.playpause,mnext:d.next,mvdn:d.volDown,mvup:d.volUp};
+  for(var id in bt){var e=document.getElementById(id);if(e)e.title=bt[id];}
+  setLangs();
+  refreshAllText();
+}
+
+/* 样式微调：想改某个元素的样式，在这里写 CSS 片段即可，不用动下面的样式表。
+   例：'#wrap': 'padding:1vh;',  '#music': 'width:26vw;bottom:10vh;'
+   左边是 CSS 选择器，右边是要覆盖的样式。 */
+/* 尺寸配置（单位：CSS 像素 —— 就是屏幕上的像素，直观）。
+   内部按当前视口换算成 vh/vw，所以改分辨率（wm size）也不会跑偏。
+   改完等 1 秒自动生效，或点右上角标题重载。 */
+var PX = {
+  timeSize:  48,    // 时钟数字字号（右列窄，48 刚好放下 15:14）
+  secSize:   18,    // 时钟秒数字号
+  dateSize:  13,    // 日期字号
+  weatherW: 205,    // 天气卡宽度（= 右列宽）
+  weatherH: 124,    // 天气卡高度
+  musicW:   205,    // 右侧整列宽度（时钟/天气/音乐/曲线都在这一列）
+  chartH:   124     // 24H 曲线卡高度
+};
+
+var STYLE = {
+  /* '#wrap':  'padding:2.6vh 3vw 2.4vh 3vw;padding-right:24vw;',
+  '#music': 'width:22vw;bottom:0;' */
+};
+
+/* 任意额外 CSS：想加新的样式规则直接写在这里（例：'#time{color:#ff0;}'） */
+var CSS_EXTRA = '';
+/* ===================================================================
+   ↑↑↑  配置区结束  ↑↑↑
+   =================================================================== */
+var WX = SEED;
+var CACHE_KEY = 'frame_weather_v2';
+
+function icon(code){
+  var h = '<svg viewBox="0 0 100 100" width="100%" height="100%" xmlns="http://www.w3.org/2000/svg">';
+  var sun='<circle cx="34" cy="32" r="14" fill="#ffd36b"/>';
+  var rays='';
+  for(var i=0;i<8;i++){var a=i*Math.PI/4;rays+='<line x1="'+(34+Math.cos(a)*18).toFixed(1)+'" y1="'+(32+Math.sin(a)*18).toFixed(1)+'" x2="'+(34+Math.cos(a)*23).toFixed(1)+'" y2="'+(32+Math.sin(a)*23).toFixed(1)+'" stroke="#ffd36b" stroke-width="3" stroke-linecap="round"/>';}
+  var cloud='<path d="M22 78 Q8 78 8 64 Q8 51 23 50 Q27 34 45 34 Q62 34 66 50 Q84 50 84 64 Q84 78 68 78 Z" fill="#eef3fa"/>';
+  var cloud2='<path d="M30 82 Q14 82 14 68 Q14 55 30 54 Q34 38 52 38 Q70 38 74 54 Q92 54 92 68 Q92 82 76 82 Z" fill="#e8eef7"/>';
+  var rain='<g stroke="#7fc7ff" stroke-width="3.4" stroke-linecap="round"><line x1="32" y1="85" x2="27" y2="95"/><line x1="50" y1="85" x2="45" y2="95"/><line x1="68" y1="85" x2="63" y2="95"/></g>';
+  var snow='<g fill="#dff1ff"><circle cx="30" cy="89" r="2.6"/><circle cx="50" cy="89" r="2.6"/><circle cx="70" cy="89" r="2.6"/></g>';
+  var bolt='<path d="M52 52 L38 76 L50 76 L44 94 L66 66 L53 66 L60 52 Z" fill="#ffd75e"/>';
+  var fog='<g stroke="#c9d6e8" stroke-width="3" stroke-linecap="round"><line x1="18" y1="60" x2="76" y2="60"/><line x1="24" y1="70" x2="82" y2="70"/><line x1="16" y1="80" x2="70" y2="80"/></g>';
+  if(code===0){h+=rays+sun;}
+  else if(code===1){h+=rays+'<g opacity=".55">'+sun+'</g>'+cloud;}
+  else if(code===2){h+=rays+'<g opacity=".45">'+sun+'</g>'+cloud2;}
+  else if(code===3){h+=cloud2;}
+  else if(code===45||code===48){h+=cloud+fog;}
+  else if(code>=51&&code<=57){h+=cloud+rain;}
+  else if(code>=61&&code<=67){h+=cloud2+rain;}
+  else if(code>=71&&code<=77){h+=cloud2+snow;}
+  else if(code>=80&&code<=82){h+=rays+'<g opacity=".4">'+sun+'</g>'+cloud2+rain;}
+  else if(code>=85&&code<=86){h+=cloud2+snow;}
+  else if(code>=95){h+=cloud2+bolt;}
+  else{h+=cloud2;}
+  return h+'</svg>';
+}
+function wxKey(c){
+  if(c===0)return'clear';if(c===1)return'partly';if(c===2)return'cloudy';if(c===3)return'overcast';
+  if(c===45||c===48)return'fog';if(c>=51&&c<=57)return'drizzle';if(c>=61&&c<=67)return'rain';
+  if(c>=71&&c<=77)return'snow';if(c>=80&&c<=82)return'shower';if(c>=85&&c<=86)return'snowshow';
+  if(c>=95)return'thunder';return'cloud';
+}
+function desc(c){ return __t('wx.'+wxKey(c)); }
+function dirName(deg){ return __t('dirs')[Math.round(deg/45)%8]; }
+/* 兜底数据里的中文文案按当前语言重写一遍（SEED 只有中文，在线数据走 parse()） */
+function localizeWX(w){
+  if(!w)return w;
+  w.desc=desc(w.code);
+  var m=w.meta||'';
+  var feels=(m.match(/体感\s*(-?\d+)/)||[])[1];
+  var hum=(m.match(/湿度\s*(\d+)/)||[])[1];
+  var wind=(m.match(/(\d+)\s*km\/h/)||[])[1];
+  var dir=(m.match(/(北|东北|东|东南|南|西南|西|西北)风/)||[])[1];
+  if(feels!==undefined||hum!==undefined||wind!==undefined){
+    var meta='<span>'+__t('feels')+' '+(feels||'')+'°</span><span>'+__t('humidity')+' '+(hum||'')+'%</span>';
+    if(dir){var zh=['北','东北','东','东南','南','西南','西','西北'];var di=zh.indexOf(dir);
+      meta+='<span>'+dirName(di*45)+__t('wind')+' '+(wind||'')+__t('kmh')+'</span>';}
+    else meta+='<span>'+__t('windSpeed')+' '+(wind||'')+__t('kmh')+'</span>';
+    w.meta=meta;
+  }
+  var zhW=['周日','周一','周二','周三','周四','周五','周六'];
+  var wk=__t('week');
+  if(w.daily)for(var i=0;i<w.daily.length;i++){
+    var zi=zhW.indexOf(w.daily[i].d);
+    if(zi>=0)w.daily[i].d=wk[zi];
+  }
+  return w;
+}
+/* 语言切换后一次性刷新所有静态/动态文案 */
+function refreshAllText(){
+  var WXNOW=(typeof WX!=='undefined')?WX:null;
+  if(WXNOW){localizeWX(WXNOW);render(WXNOW);}
+  tick();markMusic();applyPX();
+  var m=document.getElementById('mnow');
+  if(m)m.textContent=mCurName||__t('notPlaying');
+  var box=document.getElementById('mlist');
+  if(box&&!MUSICS.length)box.innerHTML='<div class="mempty">'+__t('emptyMusic')+'</div>';
+  var ct=document.getElementById('charttitle');
+  if(ct&&WXNOW&&WXNOW.hourly&&WXNOW.hourly.length){
+    var ts=[],ps=[];for(var i=0;i<WXNOW.hourly.length;i++){ts.push(WXNOW.hourly[i].t);ps.push(WXNOW.hourly[i].p||0);}
+    ct.textContent=__t('chartFmt',{a:Math.round(Math.min.apply(null,ts)),b:Math.round(Math.max.apply(null,ts))});
+  }
+  setLangs();
+}
+function render(w){
+  WX=w;
+  var _l=document.getElementById('loc'); if(_l)_l.innerHTML='<b>'+CITY+'</b>';
+  var _u=document.getElementById('upd'); if(_u)_u.textContent=__t('updated',{s:w.updated});
+  document.getElementById('nowicon').innerHTML=icon(w.code);
+  document.getElementById('nowtemp').innerHTML=w.temp+'<sup>°</sup>';
+  document.getElementById('nowdesc').textContent=w.desc;
+  document.getElementById('nowmeta').innerHTML=w.meta;
+  var dh='';
+  for(var i=0;i<w.daily.length;i++){var d=w.daily[i];
+    dh+='<div class="day"><div class="d">'+d.d+'</div>'+
+         '<div class="ir"><span class="i">'+icon(d.c)+'</span><span class="p">'+(d.p?d.p+'%':'')+'</span></div>'+
+         '<div class="t"><span class="hi">'+d.h+'°</span> <span class="lo">'+d.l+'°</span></div></div>';}
+  document.getElementById('week7').innerHTML=dh;
+  drawChart();
+}
+function drawChart(){
+  var box=document.getElementById('chart');
+  var w=box.clientWidth, h=box.clientHeight;
+  if(!w||!h){setTimeout(drawChart,200);return;}
+  var hrs=WX.hourly, n=hrs.length;
+  if(!n)return;
+  var temps=[],pops=[],codes=[];
+  for(var i=0;i<n;i++){temps.push(hrs[i].t);pops.push(hrs[i].p||0);codes.push(hrs[i].c||0);}
+  var tmin=Math.min.apply(null,temps)-1, tmax=Math.max.apply(null,temps)+1;
+  var padL=4,padR=6,padT=8,padB=20;
+  var iw=w-padL-padR, ih=h-padT-padB;
+  function X(i){return padL+iw*(n===1?0:i/(n-1));}
+  function Y(t){return padT+ih*(1-(t-tmin)/(tmax-tmin));}
+  var s='<svg viewBox="0 0 '+w+' '+h+'" width="100%" height="100%" xmlns="http://www.w3.org/2000/svg">';
+  s+='<defs><linearGradient id="g1" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#ffd68a" stop-opacity=".32"/><stop offset="1" stop-color="#ffd68a" stop-opacity="0"/></linearGradient></defs>';
+  for(var g=0;g<=2;g++){var gy=padT+ih*g/2;
+    s+='<line x1="'+padL+'" y1="'+gy+'" x2="'+(w-padR)+'" y2="'+gy+'" stroke="rgba(255,255,255,.09)" stroke-width="1"/>';}
+  /* 温度范围写进标题，省掉左侧刻度文字 → 绘图区贴左，和 7 天卡连成一片 */
+  var _ct=document.getElementById('charttitle');
+  if(_ct)_ct.textContent=__t('chartFmt',{a:Math.round(tmin+1),b:Math.round(tmax-1)});
+  var bw=Math.max(2,iw/n*0.42);
+  for(var i=0;i<n;i++){var ph=ih*pops[i]/100*0.55;if(ph<0.5)continue;
+    s+='<rect x="'+(X(i)-bw/2).toFixed(1)+'" y="'+(padT+ih-ph).toFixed(1)+'" width="'+bw.toFixed(1)+'" height="'+ph.toFixed(1)+'" fill="rgba(110,180,255,.28)"/>';}
+  /* Catmull-Rom → 三次贝塞尔：相邻点间用 C 曲线，无直角拐点 */
+  var P=[];for(var i=0;i<n;i++)P.push([X(i),Y(temps[i])]);
+  var d='M'+P[0][0].toFixed(1)+','+P[0][1].toFixed(1);
+  for(var i=0;i<P.length-1;i++){
+    var p0=P[i-1]||P[i],p1=P[i],p2=P[i+1],p3=P[i+2]||P[i+1];
+    var c1x=p1[0]+(p2[0]-p0[0])/6,c1y=p1[1]+(p2[1]-p0[1])/6;
+    var c2x=p2[0]-(p3[0]-p1[0])/6,c2y=p2[1]-(p3[1]-p1[1])/6;
+    d+=' C'+c1x.toFixed(1)+','+c1y.toFixed(1)+' '+c2x.toFixed(1)+','+c2y.toFixed(1)+' '+p2[0].toFixed(1)+','+p2[1].toFixed(1);
+  }
+  s+='<path d="'+d+' L'+P[n-1][0].toFixed(1)+','+(padT+ih)+' L'+P[0][0].toFixed(1)+','+(padT+ih)+' Z" fill="url(#g1)" stroke="none"/>';
+  s+='<path d="'+d+'" fill="none" stroke="#ffd68a" stroke-width="2.2" stroke-linecap="round"/>';
+  for(var i=0;i<n;i++){
+    var col=codes[i]>=61?'#7fc7ff':(codes[i]===0?'#ffe08a':'#fff');
+    s+='<circle cx="'+X(i).toFixed(1)+'" cy="'+Y(temps[i]).toFixed(1)+'" r="2.3" fill="'+col+'"/>';}
+  var step=Math.ceil(n/6);
+  /* 横轴小时标签上提 3px：原来 y=h-4，字形下缘超出 SVG 边界被裁掉 */
+  for(var i=0;i<n;i+=step){s+='<text x="'+X(i).toFixed(1)+'" y="'+(h-7)+'" fill="rgba(255,255,255,.62)" font-size="10" text-anchor="middle">'+hrs[i].h+'</text>';}
+  s+='</svg>';
+  box.innerHTML=s;
+}
+function tick(){
+  var d=new Date();
+  document.getElementById('hm').textContent=('0'+d.getHours()).slice(-2)+':'+('0'+d.getMinutes()).slice(-2);
+  document.getElementById('ss').textContent=':'+('0'+d.getSeconds()).slice(-2);
+  document.getElementById('date').innerHTML=__t('dateFmt',{m:d.getMonth()+1,d:d.getDate()})+' <span id="week">'+__t('week')[d.getDay()]+'</span>';
+}
+/* ---- 照片墙 ----
+   APK：Java 层扫描 /sdcard/frame/photos/ 目录，setPhotos([...]) 注入任意文件名的全部图片。
+   Via 兜底：file:// JS 无权列目录，只能猜 photo1.jpg…photo20.jpg，已注入则跳过。
+   有照片播照片，没有退回内置渐变。---- */
+var PHOTOS=[], photoInjected=false, bgTimer=null, photoSig=null;
+window.setPhotos=function(arr){
+  if(!arr||!arr.length)return;
+  PHOTOS=arr;photoInjected=true;
+  var t=document.getElementById('tag');if(t)t.textContent='照片墙 · '+PHOTOS.length+' 张';
+  startBg();
+};
+/* APK 目录轮询推送：新列表已带 photos/ 前缀 */
+window.onPhotosChanged=function(arr){
+  if(!arr||!arr.length)return;
+  var sig=arr.join('|');
+  if(sig===photoSig)return;      /* 一致 → 什么都不做 */
+  photoSig=sig;
+  PHOTOS=arr;photoInjected=true;
+  var t=document.getElementById('tag');if(t)t.textContent='照片墙 · '+PHOTOS.length+' 张';
+  startBg();
+};
+/* 从 httpd 拉真实文件列表；列表变化才重启轮播。
+   每 30 秒轮询 → MTP 拖进新照片后画框自动更新，不用重启 App。 */
+function refreshPhotos(){
+  if(location.protocol!=='http:')return;
+  var x=new XMLHttpRequest();
+  x.open('GET','/api/photos',true);
+  x.onreadystatechange=function(){
+    if(x.readyState!==4||x.status!==200)return;
+    try{
+      var arr=JSON.parse(x.responseText);
+      if(!arr||!arr.length)return;
+      /* 列表完全一致 → 什么都不做（不重启轮播，不动 DOM） */
+      if(photoInjected && arr.join('|')===PHOTOS.join('|'))return;
+      photoSig=arr.join('|');
+      PHOTOS=arr;photoInjected=true;
+      var t=document.getElementById('tag');if(t)t.textContent='照片墙 · '+PHOTOS.length+' 张';
+      startBg();
+    }catch(e){}
+  };
+  x.send();
+}
+function probePhotos(){
+  /* 同源时先问本地 httpd 要真实文件列表（任意文件名，自动扫描） */
+  if(location.protocol==='http:'){
+    refreshPhotos();
+    setInterval(refreshPhotos,30000);   // MTP 改文件后自动感知
+    return;
+  }
+  /* Via file:// 兜底：无权列目录，只能猜 photo1.jpg…photo20.jpg */
+  var found={}, exts=['.jpg','.jpeg','.png','.webp','.bmp'], MAX=20;
+  for(var i=1;i<=MAX;i++){
+    for(var e=0;e<exts.length;e++){
+      (function(k,ext){
+        var im=new Image();
+        im.onload=function(){if(!found[k])found[k]='photos/photo'+k+ext;};
+        im.src='photos/photo'+k+ext;
+      })(i,exts[e]);
+    }
+  }
+  setTimeout(function(){
+    if(photoInjected)return;               // APK 已注入真实列表，探测结果作废
+    var arr=[];for(var j=1;j<=MAX;j++)if(found[j])arr.push(found[j]);
+    if(arr.length){
+      PHOTOS=arr;
+      var t=document.getElementById('tag');if(t)t.textContent='照片墙 · '+PHOTOS.length+' 张';
+    }
+    startBg();
+  },1200);
+}
+function startBg(){
+  if(bgTimer){clearInterval(bgTimer);bgTimer=null;}
+  var list=PHOTOS.length?PHOTOS:BGS;
+  if(!list.length)return;
+  var bi=0, els=[document.getElementById('bg0'),document.getElementById('bg1')], id=0;
+  /* 关键：先把下一张图加载完再切。
+     原来直接设 backgroundImage 就淡入，图片没解码完时会露出空底 → 看着像闪。 */
+  function set(){
+    var next=els[1-bi], cur=els[bi];
+    var url=list[id%list.length];
+    var im=new Image();
+    im.onload=function(){
+      next.style.backgroundImage='url("'+url+'")';
+      next.classList.add('on');
+      cur.classList.remove('on');
+      bi=1-bi;id++;
+    };
+    im.onerror=function(){ id++; if(id<list.length*2) setTimeout(set,200); };
+    im.src=url;
+  }
+  set();if(list.length>1)bgTimer=setInterval(set,15000);
+}
+
+/* ---- 音乐 ----
+   APK：Java 层原生 MediaPlayer（支持 mp3/m4a/aac/ogg/wav/flac 等），
+        通过 AndroidMusic JS 桥控制；页面只发指令、读状态。
+   浏览器：退回 /api/music 列表（只能列，不能播）。 ---- */
+var MUSICS=[], mCur=-1, mCurName='', mPlaying=false, mPos=0, mDur=0, mTick=null, mVol=100, musicSig=null, musicAutoStarted=false;
+function hasBridge(){ return (typeof AndroidMusic!=='undefined' && AndroidMusic); }
+function loadMusic(){
+  if(hasBridge()){
+    try{
+      var arr=JSON.parse(AndroidMusic.list());
+      MUSICS=arr||[];
+    }catch(e){MUSICS=[];}
+    renderMusic();
+  }else if(location.protocol==='http:'){
+    var x=new XMLHttpRequest();
+    x.open('GET','/api/music',true);
+    x.onreadystatechange=function(){
+      if(x.readyState!==4||x.status!==200)return;
+      try{ MUSICS=JSON.parse(x.responseText)||[]; renderMusic(); }catch(e){}
+    };
+    x.send();
+  }
+}
+/* 自动播放：按文件名播放第 n 首；若尚未真正起播则重试（最多 5 次） */
+function tryAutoPlay(n,retry){
+  if(!hasBridge()||!MUSICS.length)return;
+  var nm=MUSICS[n];
+  if(!nm)return;
+  AndroidMusic.playName(nm);mCur=n;mCurName=nm;markMusic();
+  var tries=retry||0;
+  setTimeout(function(){
+    if(mPlaying)return;                    // 已起播
+    if(tries>=5)return;                    // 放弃
+    tryAutoPlay(n,tries+1);
+  },800);
+}
+
+function renderMusic(){
+  /* 列表与当前完全一致 → 什么都不做（不重绘 DOM，保住滚动位置和高亮） */
+  var sig=MUSICS.join('|');
+  if(sig===musicSig)return;
+  var isFirst=(musicSig===null);
+  musicSig=sig;
+
+  var box=document.getElementById('mlist');
+  if(!box)return;
+  document.getElementById('mcount').textContent=MUSICS.length?('· '+MUSICS.length):'';
+  if(!MUSICS.length){
+    box.innerHTML='<div class="mempty">'+__t('emptyMusic')+'</div>';
+    return;
+  }
+  var h='';
+  for(var i=0;i<MUSICS.length;i++){
+    var nm=MUSICS[i].replace(/\.[^.]+$/,'');
+    h+='<div class="mi'+(i===mCur?' on':'')+'" data-i="'+i+'"><span class="n">'+(i+1)+'</span><span class="t">'+nm+'</span></div>';
+  }
+  box.innerHTML=h;
+  /* 列表首次非空时自动播第一首（画框无人值守场景）。
+     注意：可能列表一开始是空的（Java 侧要连续几次扫描确认文件复制完成），
+     所以判定条件是"还没播过 且 现在有歌"，而不是"首次加载"。 */
+  if(!musicAutoStarted && hasBridge() && MUSICS.length){
+    musicAutoStarted=true;
+    setTimeout(function(){ tryAutoPlay(0); },400);
+  }
+}
+function markMusic(){
+  /* 按当前播放的文件名高亮（比索引可靠） */
+  var cur=mCurName;
+  var items=document.querySelectorAll('#mlist .mi');
+  for(var i=0;i<items.length;i++){
+    var nm=MUSICS[i];
+    if(cur&&nm===cur)items[i].classList.add('on');else items[i].classList.remove('on');
+  }
+  var t=document.getElementById('mnow');
+  if(t)t.textContent=cur?cur:__t('notPlaying');
+  /* 播放/暂停图标：切换两个 path 的显示（比动态改 d 属性可靠） */
+  var pp=document.getElementById('mpPlay'),pz=document.getElementById('mpPause');
+  if(pp)pp.style.display=mPlaying?'none':'block';
+  if(pz)pz.style.display=mPlaying?'block':'none';
+  var f=document.getElementById('mfill');
+  if(f)f.style.width=(mDur>0?Math.min(100,mPos/mDur*100):0)+'%';
+}
+/* Java 层推送的状态 */
+window.onMusicState=function(s){
+  if(!s)return;
+  mPlaying=s.playing;mPos=s.pos||0;mDur=s.dur||0;
+  if(s.name){mCurName=s.name;}
+  else if(s.index>=0&&s.index<MUSICS.length){mCurName=MUSICS[s.index];}
+  markMusic();
+};
+/* APK 目录轮询推送：新音乐列表 */
+window.onMusicChanged=function(arr){
+  MUSICS=arr||[];
+  renderMusic();
+};
+
+/* 轮询状态（兜底，1 秒一次） */
+function musicTick(){
+  if(hasBridge()){
+    try{
+      var s=JSON.parse(AndroidMusic.state());
+      mCur=s.index;mPlaying=s.playing;mPos=s.pos||0;mDur=s.dur||0;
+      if(s.volmax){mVol=Math.round(s.vol/s.volmax*100);var vt=document.getElementById('mvtxt');if(vt)vt.textContent=mVol;}
+    }catch(e){}
+  }
+  markMusic();
+  setTimeout(musicTick,1000);
+}
+function musicClick(e){
+  var t=e.target;
+  while(t&&t!==document.body&&!(t.className&&(' '+t.className+' ').indexOf(' mi ')>-1))t=t.parentNode;
+  if(!t||t===document.body||!t.getAttribute)return;
+  var i=parseInt(t.getAttribute('data-i'),10);
+  if(isNaN(i))return;
+  if(hasBridge()){
+    var nm=MUSICS[i];
+    if(nm){AndroidMusic.playName(nm);mCur=i;markMusic();}
+  }
+  else{try{console.log('[music] no bridge');}catch(ee){}}
+}
+function musicInit(){
+  var box=document.getElementById('mlist');
+  if(box)box.addEventListener('click',musicClick,false);
+  var bp=document.getElementById('mplay');
+  if(bp)bp.addEventListener('click',function(){
+    if(!hasBridge())return;
+    /* 乐观更新：先翻转图标，不等 1 秒轮询回传，避免"按了没反应"的错觉，
+       随后的 state() 轮询会校正真实状态 */
+    if(mPlaying){AndroidMusic.pause();mPlaying=false;}
+    else{AndroidMusic.resume();mPlaying=true;}
+    markMusic();
+  },false);
+  var bn=document.getElementById('mnext');
+  if(bn)bn.addEventListener('click',function(){if(hasBridge())AndroidMusic.next();},false);
+  var bv=document.getElementById('mprev');
+  if(bv)bv.addEventListener('click',function(){
+    if(!hasBridge())return;
+    var pi=mCur>0?mCur-1:0;
+    if(MUSICS[pi]){AndroidMusic.playName(MUSICS[pi]);mCur=pi;mCurName=MUSICS[pi];markMusic();}
+  },false);
+  /* 音量：直接调系统 STREAM_MUSIC，页面显示真实档位百分比 */
+  var vd=document.getElementById('mvdn'),vu=document.getElementById('mvup');
+  if(vd)vd.addEventListener('click',function(){
+    if(!hasBridge())return;
+    mVol=Math.max(0,mVol-10);AndroidMusic.volume(mVol);
+  },false);
+  if(vu)vu.addEventListener('click',function(){
+    if(!hasBridge())return;
+    mVol=Math.min(100,mVol+10);AndroidMusic.volume(mVol);
+  },false);
+  loadMusic();
+  musicTick();
+  /* 目录可能被 MTP 改动，每 30 秒重扫一次 */
+  setInterval(loadMusic,30000);
+}
+
+/* ---- 天气自更新 ---- */
+/* 走本地 NanoHTTPD 代理：同源、无证书/CORS 问题；Java 层抓 open-meteo 原始 JSON。
+   Via 直接打开时退回公网 HTTP（file:// XHR 跨域，open-meteo 有 CORS 头）。 */
+var API=(location.protocol==='http:'?'/api/weather?lat='+LAT+'&lon='+LON:
+  'http://api.open-meteo.com/v1/forecast?latitude='+LAT+'&longitude='+LON+
+  '&current=temperature_2m,relative_humidity_2m,apparent_temperature,weather_code,wind_speed_10m,wind_direction_10m'+
+  '&hourly=temperature_2m,precipitation_probability,weather_code'+
+  '&daily=weather_code,temperature_2m_max,temperature_2m_min,precipitation_probability_max'+
+  '&timezone=Asia%2FShanghai&forecast_days=8');
+function parse(d){
+  var c=d.current, h=d.hourly, dy=d.daily;
+  var nowh=c.time.slice(0,13), st=0;
+  for(var i=0;i<h.time.length;i++){if(h.time[i].slice(0,13)===nowh){st=i;break;}}
+  var hs=[];
+  for(var i=st;i<Math.min(st+24,h.time.length);i++){
+    hs.push({h:h.time[i].slice(11,13),t:Math.round(h.temperature_2m[i]),p:h.precipitation_probability[i]||0,c:h.weather_code[i]||0});}
+  var ds=[];
+  for(var i=1;i<Math.min(8,dy.time.length);i++){
+    var dt=new Date(dy.time[i]+'T00:00:00');
+    ds.push({d:__t('week')[dt.getDay()],c:dy.weather_code[i],h:Math.round(dy.temperature_2m_max[i]),l:Math.round(dy.temperature_2m_min[i]),p:dy.precipitation_probability_max[i]||0});}
+  var meta='<span>'+__t('feels')+' '+Math.round(c.apparent_temperature)+'°</span><span>'+__t('humidity')+' '+c.relative_humidity_2m+'%</span><span>'+dirName(c.wind_direction_10m)+__t('wind')+' '+Math.round(c.wind_speed_10m)+__t('kmh')+'</span>';
+  return {updated:c.time.slice(5,16).replace('T',' '),temp:Math.round(c.temperature_2m),code:c.weather_code,desc:desc(c.weather_code),meta:meta,hourly:hs,daily:ds};
+}
+function saveCache(w){try{localStorage.setItem(CACHE_KEY,JSON.stringify({t:Date.now(),w:w}));}catch(e){}}
+function loadCache(){try{var x=JSON.parse(localStorage.getItem(CACHE_KEY));return x&&x.w?x.w:null;}catch(e){return null;}}
+function fetchWeather(){
+  (function(){var _n=document.getElementById('net'); if(_n)_n.textContent=__t('updating');})();
+  try{
+    var x=new XMLHttpRequest();
+    x.open('GET',API,true);
+    x.timeout=15000;
+    x.onreadystatechange=function(){
+      if(x.readyState!==4)return;
+      if(x.status===200){
+        try{
+          var w=parse(JSON.parse(x.responseText));
+          render(w);saveCache(w);
+          (function(){var _n=document.getElementById('net'); if(_n)_n.textContent=__t('online',{s:new Date().toTimeString().slice(0,5)});})();
+        }catch(e){(function(){var _n=document.getElementById('net'); if(_n)_n.textContent=__t('parseFail')+' '+e.message;})();}
+      }else{(function(){var _n=document.getElementById('net'); if(_n)_n.textContent=__t('offline');})();}
+    };
+    x.onerror=function(){(function(){var _n=document.getElementById('net'); if(_n)_n.textContent=__t('offline');})();};
+    x.ontimeout=function(){(function(){var _n=document.getElementById('net'); if(_n)_n.textContent=__t('timeout');})();};
+    x.send();
+  }catch(e){(function(){var _n=document.getElementById('net'); if(_n)_n.textContent=__t('noNet');})();}
+}
+/* 点击任意处进入 WebView 全屏（需用户手势），成功后隐藏状态提示 */
+function enterFullscreen(){
+  var d=document.documentElement;
+  var fn=d.webkitRequestFullscreen||d.webkitRequestFullScreen||d.requestFullscreen||d.requestFullScreen;
+  if(!fn)return;
+  try{
+    fn.call(d);
+    setTimeout(function(){
+      if(document.webkitFullscreenElement||document.fullscreenElement){
+        var t=document.getElementById('fsHint');if(t)t.style.display='none';
+      }
+    },400);
+  }catch(e){}
+}
+/* 点击右上角标题 → 重载页面（改完 frame.html 拷回平板，点一下就生效，不用重启 App） */
+function showTip(msg){
+  var t=document.getElementById('tip');
+  if(!t)return;
+  t.innerHTML=msg;t.style.display='block';
+  clearTimeout(t._tm);
+  t._tm=setTimeout(function(){t.style.display='none';},3000);
+}
+/* 重载入口：
+   ① 页面自动检测 frame.html 是否被改（/api/frametime），变了就弹顶部提示条
+   ② 点右上角标题也可重载（双击防误触）
+   两种方式都不依赖精确点击，���便改完文件立即生效。 */
+function doReload(){
+  showTip(__t('reloading'));
+  setTimeout(function(){location.reload(true);},200);
+}
+(function(){
+  var tag=document.getElementById('mtitle');   /* 长按/双击"音乐"标题重载 */
+  if(tag){
+    var lastTap=0, downAt=0, longFired=false;
+    var hit=function(e){
+      if(e&&e.stopPropagation)e.stopPropagation();
+      var now=Date.now();
+      if(now-lastTap<900){ lastTap=0; doReload(); }
+      else{ lastTap=now; }
+    };
+    tag.addEventListener('click',hit,false);
+    tag.addEventListener('dblclick',function(e){e.stopPropagation();doReload();},false);
+    tag.addEventListener('touchstart',function(e){downAt=Date.now();longFired=false;},false);
+    tag.addEventListener('touchend',function(e){
+      /* 长按 700ms 直接重载 —— 移动端最自然的操作 */
+      if(downAt && !longFired && (Date.now()-downAt)>700){
+        longFired=true;e.stopPropagation();doReload();
+      }
+    },false);
+  }
+  var bar=document.getElementById('updbar');
+  if(bar)bar.addEventListener('click',function(){doReload();},false);
+})();
+
+/* 自动检测 frame.html 更新（每 4 秒查一次 mtime） */
+var frameSeen=0;
+function checkFrameUpdate(){
+  if(location.protocol!=='http:')return;
+  var x=new XMLHttpRequest();
+  x.open('GET','/api/frametime',true);
+  x.onreadystatechange=function(){
+    if(x.readyState!==4||x.status!==200)return;
+    var t=parseInt(x.responseText,10);
+    if(!t)return;
+    if(!frameSeen){frameSeen=t;return;}
+    if(t!==frameSeen){
+      frameSeen=t;
+      var bar=document.getElementById('updbar');
+      if(bar)bar.style.display='block';
+    }
+  };
+  x.send();
+}
+setInterval(checkFrameUpdate,4000);
+
+
+/* 语言初始化：配置区 LANG 强制值 > 用户手动选择 > 系统语言 */
+var LANG_CODES=['zh','en','ja','ko'];
+function initLang(){
+  var forced=(typeof LANG==='string'&&LANG!=='auto'&&I18N[LANG])?LANG:'';
+  /* URL 参数 ?lang=ja 优先级最高，方便分享/测试：浏览器打开 http://127.0.0.1:8080/frame.html?lang=ja */
+  var qs=(location.search||'').match(/[?&]lang=([a-z]{2})/i);
+  if(qs&&I18N[qs[1].toLowerCase()])forced=qs[1].toLowerCase();
+  var saved='';try{saved=localStorage.getItem('frame_lang')||'';}catch(e){}
+  var sys='';
+  try{if(hasBridge()&&AndroidMusic.locale)sys=AndroidMusic.locale()||'';}catch(e){}
+  if(!sys){try{sys=navigator.language||navigator.userLanguage||'';}catch(e){}}
+  sys=(''+sys).toLowerCase();
+  var guess='zh';
+  if(sys.indexOf('ja')===0)guess='ja';
+  else if(sys.indexOf('ko')===0)guess='ko';
+  else if(sys.indexOf('en')===0)guess='en';
+  else if(sys.indexOf('zh')===0)guess='zh';
+  CUR_LANG=forced||(LANG_CODES.indexOf(saved)>=0?saved:guess);
+}
+/* 点语言按钮循环切换并记住选择 */
+(function(){
+  var b=document.getElementById('langbtn');
+  if(!b)return;
+  b.addEventListener('click',function(e){
+    if(e&&e.stopPropagation)e.stopPropagation();
+    CUR_LANG=LANG_CODES[(LANG_CODES.indexOf(CUR_LANG)+1)%LANG_CODES.length];
+    try{localStorage.setItem('frame_lang',CUR_LANG);}catch(e){}
+    applyLang();
+  },false);
+  b.addEventListener('dblclick',function(e){if(e&&e.stopPropagation)e.stopPropagation();},false);
+})();
+
+window.onload=function(){
+  try{
+    initLang();
+    var cache=loadCache();
+    render(localizeWX(cache||SEED));
+    applyLang();
+    probePhotos();tick();setInterval(tick,1000);
+    window.addEventListener('resize',drawChart);
+    fetchWeather();
+    setInterval(fetchWeather,30*60*1000);
+    musicInit();
+    (function(){var _n=document.getElementById('net'); if(_n)_n.textContent=cache?__t('cacheUpdating'):__t('fetching');})();
+  }catch(e){document.getElementById('err').style.display='block';document.getElementById('err').textContent=__t('renderErr')+e.message;}
+};
+</script>
+</body>
+</html>

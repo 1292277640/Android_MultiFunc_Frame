@@ -1,0 +1,827 @@
+package com.example.frame;
+
+import android.app.Activity;
+import android.content.Context;
+import android.media.AudioManager;
+import android.media.MediaPlayer;
+import android.os.Bundle;
+import android.os.Handler;
+import android.os.Looper;
+import android.view.View;
+import android.view.Window;
+import android.view.WindowManager;
+import android.webkit.JavascriptInterface;
+import android.webkit.WebSettings;
+import android.webkit.WebView;
+import android.webkit.WebViewClient;
+import fi.iki.elonen.NanoHTTPD;
+import java.io.ByteArrayOutputStream;
+import java.io.File;
+import java.io.FileInputStream;
+import java.io.InputStream;
+import java.net.HttpURLConnection;
+import java.net.URL;
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.List;
+import java.util.Locale;
+import java.util.Map;
+
+public class FrameActivity extends Activity {
+    private WebView web;
+    private FrameServer server;
+    private static final int PORT = 8080;
+    private static final String ROOT = "/sdcard/frame";
+    private static final String MUSIC_DIR = ROOT + "/music";
+
+    /* ---------------- 音乐引擎 ---------------- */
+    private MediaPlayer mp;
+    private int mpIndex = -1;          // 当前曲目在列表中的下标
+    private String mpName = "";         // 当前曲目文件名（直接存，避免索引反查错位）
+    private int mpVolume = 100;        // 0..100
+    private boolean mpPrepared = false;
+    private String[] mpList = new String[0];
+    private AudioManager am;
+    /* 目录轮询（FileObserver 在 sdcard/FUSE 上收不到事件，实测无效） */
+    private final Handler dirHandler = new Handler(Looper.getMainLooper());
+    private String lastPhotoSig = "", lastMusicSig = "";
+    /* 文件稳定性跟踪：MTP 复制时文件先出现、大小持续增长。
+       连续两次扫描大小一致才认定复制完成，避免列表里出现"半个文件"。 */
+    private final java.util.Map<String,Integer> photoSeen = new java.util.HashMap<String,Integer>();
+    private final java.util.Map<String,Integer> photoCounts = new java.util.HashMap<String,Integer>();
+    private final java.util.Set<String> photoReady = new java.util.HashSet<String>();
+    private final java.util.Map<String,Integer> musicSeen = new java.util.HashMap<String,Integer>();
+    private final java.util.Map<String,Integer> mtSeen = new java.util.HashMap<String,Integer>();
+    private final java.util.Map<String,Integer> musicCounts = new java.util.HashMap<String,Integer>();
+    private final java.util.Set<String> musicReady = new java.util.HashSet<String>();
+    private int mpErrorCount = 0;
+    /* 状态快照：MediaPlayer 不是线程安全的，pause/resume 在主线程操作，
+       而 JS 线程会直接调 state() —— 跨线程读会拿到错误值（暂停后仍报 playing=true）。
+       所以统一由主线程采样写入 volatile 字段，JS 线程只读快照。 */
+    private volatile boolean snapPlaying = false;
+    private volatile int snapPos = 0;
+    private volatile int snapDur = 0;
+    private final Runnable stateSample = new Runnable() {
+        public void run() {
+            if (mp != null && mpPrepared) {
+                try { snapPlaying = mp.isPlaying(); } catch (Throwable t) { snapPlaying = false; }
+                try { snapPos = mp.getCurrentPosition(); } catch (Throwable t) { }
+                try { snapDur = mp.getDuration(); } catch (Throwable t) { }
+            } else {
+                snapPlaying = false; snapPos = 0; snapDur = 0;
+            }
+            stateHandler.postDelayed(this, 500);
+        }
+    };
+    private final Runnable dirPoll = new Runnable() {
+        public void run() {
+            try { scanDirOnce(); } catch (Throwable t) { }
+            dirHandler.postDelayed(this, 1000);
+        }
+    };
+    private final Handler mainHandler = new Handler(Looper.getMainLooper());
+    private final Handler stateHandler = new Handler(Looper.getMainLooper());
+    private final Runnable statePush = new Runnable() {
+        public void run() {
+            pushMusicState();
+            stateHandler.postDelayed(this, 1000);
+        }
+    };
+
+    private final Handler hideNav = new Handler();
+    private final Runnable hideNavRun = new Runnable() {
+        public void run() {
+            View decor = getWindow().getDecorView();
+            decor.setSystemUiVisibility(
+                View.SYSTEM_UI_FLAG_LAYOUT_STABLE
+                | View.SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION
+                | View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN
+                | View.SYSTEM_UI_FLAG_HIDE_NAVIGATION
+                | View.SYSTEM_UI_FLAG_FULLSCREEN
+                | View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY);
+        }
+    };
+
+    @Override
+    public void onCreate(Bundle savedInstanceState) {
+        super.onCreate(savedInstanceState);
+        requestWindowFeature(Window.FEATURE_NO_TITLE);
+        getWindow().setFlags(WindowManager.LayoutParams.FLAG_FULLSCREEN,
+                WindowManager.LayoutParams.FLAG_FULLSCREEN);
+        getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
+
+        // 本地 httpd：页面同源加载，文件列表/天气全走 /api/*
+        // 注意：系统 http_proxy 需为 :0（普通 app 无权改 Settings.Global），
+        //       否则 WebView 会把 127.0.0.1 也走代理导致本地服务连不上。
+        try {
+            server = new FrameServer(PORT);
+            server.start();
+        } catch (Throwable t) { }
+
+        web = new WebView(this);
+        setContentView(web);
+        WebSettings s = web.getSettings();
+        s.setJavaScriptEnabled(true);
+        s.setDomStorageEnabled(true);
+        s.setDatabaseEnabled(true);
+        s.setAllowFileAccess(true);
+        s.setCacheMode(WebSettings.LOAD_NO_CACHE);
+        s.setLoadWithOverviewMode(true);
+        s.setUseWideViewPort(true);
+        web.setWebViewClient(new WebViewClient());
+        web.addJavascriptInterface(new MusicBridge(), "AndroidMusic");
+        web.loadUrl("http://127.0.0.1:" + PORT + "/frame.html");
+
+        am = (AudioManager) getSystemService(Context.AUDIO_SERVICE);
+        stateHandler.postDelayed(statePush, 1000);
+        dirHandler.postDelayed(dirPoll, 1500);
+        stateHandler.postDelayed(stateSample, 500);
+        /* 启动后把系统音乐流音量设为最大（蓝牙 A2DP 时尤其需要） */
+        mainHandler.postDelayed(new Runnable() {
+            public void run() { setVolume(100); }
+        }, 1200);
+
+        hideNav.postDelayed(hideNavRun, 500);
+        hideNav.postDelayed(hideNavRun, 2000);
+    }
+
+    /* ---------------- 音乐引擎 ---------------- */
+
+    /* 支持的音频扩展名（MT6582 / Android 4.4 的 stagefright 能解的容器）。
+       判定只是"要不要列进列表"，真正能不能播由 MediaPlayer 试解码决定，
+       播不了会自动跳下一首。 */
+    private static final String[] AUDIO_EXT = {
+        ".mp3", ".m4a", ".m4b", ".mp4", ".aac", ".ogg", ".oga", ".opus",
+        ".wav", ".flac", ".mid", ".midi", ".amr", ".wma", ".mka", ".ape",
+        ".aiff", ".aif", ".3ga"
+    };
+
+    private static boolean isAudioName(String lower) {
+        for (int i = 0; i < AUDIO_EXT.length; i++) {
+            if (lower.endsWith(AUDIO_EXT[i])) return true;
+        }
+        return false;
+    }
+
+    /* 扫描 /sdcard/frame/music/ 下的音频文件，返回文件名数组 */
+    private synchronized String[] scanMusic() {
+        List<String> names = new ArrayList<String>();
+        File dir = new File(MUSIC_DIR);
+        File[] files = dir.listFiles();
+        if (files != null) {
+            for (File f : files) {
+                if (!f.isFile()) continue;
+                String n = f.getName().toLowerCase();
+                if (isAudioName(n)) names.add(f.getName());
+            }
+        }
+        Collections.sort(names);
+        return names.toArray(new String[0]);
+    }
+
+    /* 播放第 index 首；index<0 表示按当前列表随机/顺序下一首 */
+    private void playIndex(final int index) {
+        final String[] list = scanMusicReady();
+        if (list.length == 0) return;
+        final int i = (index < 0) ? (mpIndex + 1) % list.length : index % list.length;
+        playFile(i, new File(MUSIC_DIR, list[i]));
+    }
+
+    /* 播放指定文件 */
+    private void playFile(final int i, final File f) {
+        if (f == null || !f.isFile()) return;
+        final String fname = f.getName();
+        mainHandler.post(new Runnable() {
+            public void run() {
+                try {
+                    if (mp != null) {
+                        try { mp.stop(); } catch (Throwable t) { }
+                        mp.reset();
+                        mp.release();
+                        mp = null;
+                    }
+                    mp = new MediaPlayer();
+                    mp.setAudioStreamType(AudioManager.STREAM_MUSIC);
+                    /* 用 FileDescriptor：stagefright 自己探测容器，不靠扩展名猜 MIME，
+                       mp4 / mka 这类容器更可靠 */
+                    java.io.FileInputStream fis = new java.io.FileInputStream(f);
+                    try {
+                        mp.setDataSource(fis.getFD());
+                    } finally {
+                        try { fis.close(); } catch (Throwable t2) { }
+                    }
+                    mp.setOnPreparedListener(new MediaPlayer.OnPreparedListener() {
+                        public void onPrepared(MediaPlayer p) {
+                            mpPrepared = true;
+                            mpIndex = i;
+                            mpName = fname;
+                            mpErrorCount = 0;
+                            snapPlaying = true;
+                            try {
+                                // 实例音量保持 1.0，实际大小交给 STREAM_MUSIC 系统音量
+                                p.setVolume(1f, 1f);
+                                p.start();
+                            } catch (Throwable t) { }
+                            pushMusicState();
+                        }
+                    });
+                    mp.setOnCompletionListener(new MediaPlayer.OnCompletionListener() {
+                        public void onCompletion(MediaPlayer p) {
+                            mpPrepared = false;
+                            snapPlaying = false;
+                            // 播完自动下一首
+                            String[] l = scanMusicReady();
+                            if (l.length > 0) playIndex((mpIndex + 1) % l.length);
+                        }
+                    });
+                    mp.setOnErrorListener(new MediaPlayer.OnErrorListener() {
+                        public boolean onError(MediaPlayer p, int what, int extra) {
+                            mpPrepared = false;
+                            snapPlaying = false;
+                            pushMusicState();
+                            /* 文件可能不完整/损坏 → 自动跳下一首（最多连跳 3 次） */
+                            if (mpErrorCount < 3) {
+                                mpErrorCount++;
+                                String[] l = scanMusicReady();
+                                if (l.length > 0) playIndex((mpIndex + 1) % l.length);
+                            }
+                            return true;
+                        }
+                    });
+                    mp.prepareAsync();
+                    mpIndex = i;
+                    snapPlaying = false;
+                    pushMusicState();
+                } catch (Throwable t) {
+                    mp = null;
+                    mpPrepared = false;
+                    pushMusicState();
+                }
+            }
+        });
+    }
+
+    private void pauseMusic() {
+        mainHandler.post(new Runnable() {
+            public void run() {
+                if (mp != null && mpPrepared) {
+                    try { mp.pause(); } catch (Throwable t) { }
+                }
+                snapPlaying = false;
+                pushMusicState();
+            }
+        });
+    }
+
+    private void resumeMusic() {
+        mainHandler.post(new Runnable() {
+            public void run() {
+                if (mp != null && mpPrepared) {
+                    try {
+                        mp.start();
+                        snapPlaying = true;
+                    } catch (Throwable t) {
+                        /* start 失败（状态异常）→ 重建播放器重播当前这首 */
+                        snapPlaying = false;
+                        playIndex(mpIndex < 0 ? 0 : mpIndex);
+                    }
+                } else {
+                    /* 没有已就绪的实例（首次 / 播完后 / 暂停后状态丢失）→ 重建 */
+                    playIndex(mpIndex < 0 ? 0 : mpIndex);
+                }
+                pushMusicState();
+            }
+        });
+    }
+
+    private void stopMusic() {
+        mainHandler.post(new Runnable() {
+            public void run() {
+                if (mp != null) {
+                    try { mp.stop(); } catch (Throwable t) { }
+                    try { mp.release(); } catch (Throwable t) { }
+                    mp = null;
+                }
+                mpPrepared = false;
+                mpIndex = -1;
+                mpName = "";
+                snapPlaying = false;
+                snapPos = 0;
+                snapDur = 0;
+                pushMusicState();
+            }
+        });
+    }
+
+    /* ---------------- 目录轮询 ----------------
+       FileObserver 在 sdcard（FUSE）上实测收不到事件，FUSE 不透传 inotify。
+       改为本地每秒扫一次目录 + 与上次结果比对：
+         · 列表一致 → 什么都不做（不打扰页面，不重绘 DOM）
+         · 有变化 → evaluateJavascript 把新列表推给页面，页面直接更新
+       页面侧另保留 30 秒 HTTP 轮询兜底（WebView 重载后 Java 侧状态可能失步）。 */
+
+    private void scanDirOnce() {
+        updatePhotoStability();
+        updateMusicStability();
+        String[] photos = listPhotoNames();
+        String sig = joinSig(photos);
+        if (!sig.equals(lastPhotoSig)) {
+            lastPhotoSig = sig;
+            pushList("onPhotosChanged", photoList());
+        }
+        String[] musics = scanMusicReady();
+        String msig = joinSig(musics);
+        if (!msig.equals(lastMusicSig)) {
+            lastMusicSig = msig;
+            pushList("onMusicChanged", musicJson(musics));
+        }
+    }
+
+    /* 判断文件是否复制完成：连续两次扫描大小一致且 >0
+       返回 true 表示本次认定已就绪（刚稳定的那次会同时加入 ready 集合）。 */
+    private boolean checkStable(java.util.Map<String,Integer> seen,
+                                java.util.Map<String,Integer> counts,
+                                java.util.Set<String> ready,
+                                String name, long size, long mtime) {
+        Integer prev = seen.get(name);
+        seen.put(name, (int) size);
+        if (size <= 0) {
+            ready.remove(name);
+            counts.remove(name);
+            return false;
+        }
+        /* 用 size + mtime 双重判据：MTP 写入时 mtime 会同步更新，
+           两者都连续 3 次不变才认定复制完成。 */
+        Integer prevMt = mtSeen.get(name);
+        mtSeen.put(name, (int) mtime);
+        boolean sameSize = (prev != null && prev.intValue() == (int) size);
+        boolean sameTime = (prevMt != null && prevMt.intValue() == (int) mtime);
+        if (sameSize && sameTime) {
+            Integer c = counts.get(name);
+            int n = (c == null ? 1 : c.intValue()) + 1;
+            counts.put(name, n);
+            if (n >= 3) ready.add(name);
+        } else {
+            counts.put(name, 1);
+            ready.remove(name);   // 还在写 → 尚未复制完
+        }
+        return ready.contains(name);
+    }
+
+    private String joinSig(String[] arr) {
+        if (arr == null || arr.length == 0) return "";
+        StringBuilder sb = new StringBuilder();
+        for (int i = 0; i < arr.length; i++) {
+            if (i > 0) sb.append('|');
+            sb.append(arr[i]);
+        }
+        return sb.toString();
+    }
+
+    /* 把 JSON 数组推给页面：window.onXChanged([...]) */
+    private void pushList(final String fn, final String json) {
+        mainHandler.post(new Runnable() {
+            public void run() {
+                if (web == null) return;
+                try {
+                    web.evaluateJavascript("window." + fn + " && window." + fn + "(" + json + ");", null);
+                } catch (Throwable t) { }
+            }
+        });
+    }
+
+    /* 照片文件名（相对 photos/ 前缀） */
+    /* 更新照片文件稳定性状态（只应在目录扫描时调用） */
+    private void updatePhotoStability() {
+        File dir = new File(ROOT + "/photos");
+        File[] files = dir.listFiles();
+        java.util.Set<String> alive = new java.util.HashSet<String>();
+        if (files != null) {
+            for (File f : files) {
+                if (!f.isFile()) continue;
+                String low = f.getName().toLowerCase();
+                if (!(low.endsWith(".jpg") || low.endsWith(".jpeg") || low.endsWith(".png")
+                        || low.endsWith(".webp") || low.endsWith(".bmp"))) continue;
+                alive.add(f.getName());
+                checkStable(photoSeen, photoCounts, photoReady, f.getName(), f.length(), f.lastModified());
+            }
+        }
+        photoReady.retainAll(alive);
+        photoSeen.keySet().retainAll(alive);
+        photoCounts.keySet().retainAll(alive);
+    }
+
+    /* 取"已确认复制完成"的照片（不改稳定性状态） */
+    private String[] listPhotoNames() {
+        List<String> names = new ArrayList<String>();
+        File dir = new File(ROOT + "/photos");
+        File[] files = dir.listFiles();
+        if (files != null) {
+            for (File f : files) {
+                if (!f.isFile()) continue;
+                String low = f.getName().toLowerCase();
+                if (!(low.endsWith(".jpg") || low.endsWith(".jpeg") || low.endsWith(".png")
+                        || low.endsWith(".webp") || low.endsWith(".bmp"))) continue;
+                if (!photoReady.contains(f.getName())) continue;
+                names.add(f.getName());
+            }
+        }
+        Collections.sort(names);
+        return names.toArray(new String[0]);
+    }
+
+    /* 更新音乐文件稳定性状态（只应在目录扫描时调用，会改 seen/ready） */
+    private void updateMusicStability() {
+        String[] all = scanMusic();
+        java.util.Set<String> alive = new java.util.HashSet<String>();
+        for (int i = 0; i < all.length; i++) {
+            File f = new File(MUSIC_DIR, all[i]);
+            if (!f.isFile()) continue;
+            alive.add(all[i]);
+            checkStable(musicSeen, musicCounts, musicReady, all[i], f.length(), f.lastModified());
+        }
+        musicReady.retainAll(alive);
+        musicSeen.keySet().retainAll(alive);
+        musicCounts.keySet().retainAll(alive);
+        mtSeen.keySet().retainAll(alive);
+    }
+
+    /* 取"已确认复制完成"的音乐文件（不改稳定性状态） */
+    private String[] scanMusicReady() {
+        String[] all = scanMusic();
+        List<String> names = new ArrayList<String>();
+        for (int i = 0; i < all.length; i++) {
+            if (!musicReady.contains(all[i])) continue;
+            if (!new File(MUSIC_DIR, all[i]).isFile()) continue;
+            names.add(all[i]);
+        }
+        Collections.sort(names);
+        return names.toArray(new String[0]);
+    }
+
+    private String photoList() {
+        String[] arr = listPhotoNames();
+        StringBuilder sb = new StringBuilder("[");
+        for (int i = 0; i < arr.length; i++) {
+            if (i > 0) sb.append(',');
+            sb.append('"').append("photos/").append(escape(arr[i])).append('"');
+        }
+        sb.append(']');
+        return sb.toString();
+    }
+
+    private String musicJson(String[] arr) {
+        StringBuilder sb = new StringBuilder("[");
+        for (int i = 0; i < arr.length; i++) {
+            if (i > 0) sb.append(',');
+            sb.append('"').append(escape(arr[i])).append('"');
+        }
+        sb.append(']');
+        return sb.toString();
+    }
+
+    /* 设置音量。
+       关键：光用 MediaPlayer.setVolume() 不够 —— 系统会按 "ALL 设备" 的音量档位缩放，
+       蓝牙 A2DP 时会变很小。必须同时改 AudioManager 的 STREAM_MUSIC 系统音量，
+       让系统按当前实际输出设备（蓝牙 80 / 扬声器 2）的档位来。 */
+    private void setVolume(final int v) {
+        mainHandler.post(new Runnable() {
+            public void run() {
+                mpVolume = Math.max(0, Math.min(100, v));
+                int max = 15;
+                try {
+                    if (am != null) max = am.getStreamMaxVolume(AudioManager.STREAM_MUSIC);
+                    if (max <= 0) max = 15;
+                    int target = Math.round(max * mpVolume / 100f);
+                    if (am != null) {
+                        am.setStreamVolume(AudioManager.STREAM_MUSIC, target, 0);
+                    }
+                } catch (Throwable t) { }
+                if (mp != null) {
+                    try { mp.setVolume(1f, 1f); } catch (Throwable t) { }
+                }
+            }
+        });
+    }
+
+    /* 把播放状态推给页面（页面轮询更简单，这里保留备用通道） */
+    private void pushMusicState() {
+        if (web == null) return;
+        final String[] list = scanMusic();
+        final boolean playing = snapPlaying;
+        final int idx = mpIndex;
+        final String name = mpName;
+        final int pos = snapPos, dur = snapDur;
+        mainHandler.post(new Runnable() {
+            public void run() {
+                try {
+                    web.evaluateJavascript(
+                        "window.onMusicState && window.onMusicState("
+                        + "{" + "\"playing\":" + (playing ? "true" : "false")
+                        + ",\"index\":" + idx
+                        + ",\"name\":\"" + name.replace("\\", "\\\\").replace("\"", "\\\"")
+                        + "\",\"pos\":" + pos + ",\"dur\":" + dur + "});", null);
+                } catch (Throwable t) { }
+            }
+        });
+    }
+
+    private String escape(String s) {
+        if (s == null) return "";
+        return s.replace("\\", "\\\\").replace("\"", "\\\"");
+    }
+
+    /* frame.html 的最后修改时间（页面用它检测自己是否被更新） */
+    private long frameTime() {
+        try {
+            return new File(ROOT, "frame.html").lastModified();
+        } catch (Throwable t) { return 0; }
+    }
+
+    /* 当前是否真在播放。
+       注意：不能用 mpPrepared 判断 —— 暂停时 prepared 状态不变，
+       会导致状态永远报 playing=true（按钮不变、再点又是暂停，永远恢复不了）。 */
+    private boolean isPlayingNow() {
+        if (mp == null || !mpPrepared) return false;
+        try { return mp.isPlaying(); } catch (Throwable t) { return false; }
+    }
+
+    /* ---------------- JS 桥 ---------------- */
+    private class MusicBridge {
+        /* 音乐列表 JSON 数组 */
+        @JavascriptInterface
+        public String list() {
+            String[] list = scanMusicReady();
+            StringBuilder sb = new StringBuilder("[");
+            for (int i = 0; i < list.length; i++) {
+                if (i > 0) sb.append(',');
+                sb.append('"').append(list[i].replace("\\", "\\\\").replace("\"", "\\\"")).append('"');
+            }
+            sb.append(']');
+            return sb.toString();
+        }
+
+        @JavascriptInterface
+        public void play(int index) { playIndex(index); }
+
+        /* 按文件名播放（页面列表只含"已复制完成"的文件，用名字最稳，不会因索引错位） */
+        @JavascriptInterface
+        public void playName(String name) {
+            if (name == null || name.length() == 0) return;
+            File f = new File(MUSIC_DIR, name);
+            if (!f.isFile()) return;
+            String[] all = scanMusic();
+            int idx = -1;
+            for (int i = 0; i < all.length; i++) {
+                if (all[i].equals(name)) { idx = i; break; }
+            }
+            if (idx < 0) return;
+            playFile(idx, f);
+        }
+
+        @JavascriptInterface
+        public void pause() { pauseMusic(); }
+
+        @JavascriptInterface
+        public void resume() { resumeMusic(); }
+
+        @JavascriptInterface
+        public void stop() { stopMusic(); }
+
+        @JavascriptInterface
+        public void next() { playIndex(-1); }
+
+        @JavascriptInterface
+        public void volume(int v) { setVolume(v); }
+
+        /* 系统语言（给 frame.html 的 LANG='auto' 用） */
+        @JavascriptInterface
+        public String locale() {
+            String l = Locale.getDefault().getLanguage();
+            return l == null ? "" : l.toLowerCase();
+        }
+
+        /* 当前状态 JSON */
+        @JavascriptInterface
+        public String state() {
+            String[] list = scanMusicReady();
+            boolean playing = snapPlaying;
+            int idx = mpIndex;
+            String name = mpName;
+            int pos = snapPos, dur = snapDur;
+            int vol = 0, volMax = 15;
+            try {
+                if (am != null) {
+                    volMax = am.getStreamMaxVolume(AudioManager.STREAM_MUSIC);
+                    if (volMax <= 0) volMax = 15;
+                    vol = am.getStreamVolume(AudioManager.STREAM_MUSIC);
+                }
+            } catch (Throwable t) { }
+            return "{\"playing\":" + (playing ? "true" : "false")
+                 + ",\"index\":" + idx
+                 + ",\"name\":\"" + name.replace("\\", "\\\\").replace("\"", "\\\"")
+                 + "\",\"pos\":" + pos + ",\"dur\":" + dur
+                 + ",\"count\":" + list.length
+                 + ",\"vol\":" + vol + ",\"volmax\":" + volMax
+                 + "}";
+        }
+    }
+
+    @Override
+    protected void onDestroy() {
+        stateHandler.removeCallbacks(statePush);
+        dirHandler.removeCallbacks(dirPoll);
+        stateHandler.removeCallbacks(stateSample);
+        if (mp != null) {
+            try { mp.stop(); } catch (Throwable t) { }
+            try { mp.release(); } catch (Throwable t) { }
+            mp = null;
+        }
+        if (server != null) server.stop();
+        super.onDestroy();
+    }
+
+    @Override
+    public void onWindowFocusChanged(boolean hasFocus) {
+        super.onWindowFocusChanged(hasFocus);
+        if (hasFocus) hideNav.postDelayed(hideNavRun, 300);
+    }
+
+    @Override
+    public void onBackPressed() { }
+
+    /* ---------------- 本地 HTTP 服务 ---------------- */
+    private class FrameServer extends NanoHTTPD {
+        FrameServer(int port) throws java.io.IOException { super(port); }
+
+        @Override
+        public Response serve(IHTTPSession session) {
+            String uri = session.getUri();
+            try {
+                if (uri.startsWith("/api/photos")) return jsonResp(photoList());
+                if (uri.startsWith("/api/music")) return jsonResp(musicListJson());
+                if (uri.startsWith("/api/frametime")) return jsonResp(String.valueOf(frameTime()));
+                if (uri.startsWith("/api/weather")) return jsonResp(fetchWeather(session.getParms()));
+                if (uri.equals("/")) uri = "/frame.html";
+                // /photos/ 目录 → 文件列表页；/photos/xxx.jpg → 图片内容
+                if (uri.equals("/photos") || uri.equals("/photos/")) {
+                    return newFixedLengthResponse(Response.Status.OK, "text/html; charset=UTF-8", photoPage());
+                }
+                String rel = java.net.URLDecoder.decode(uri.replaceFirst("^/", ""), "UTF-8");
+                File f = new File(ROOT, rel);
+                if (f.isFile()) return fileResp(f, mime(uri));
+                if (f.isDirectory()) {
+                    return newFixedLengthResponse(Response.Status.OK, "text/html; charset=UTF-8", dirPage(uri, f));
+                }
+                return newFixedLengthResponse(Response.Status.NOT_FOUND, "text/plain", "404");
+            } catch (Throwable t) {
+                return newFixedLengthResponse(Response.Status.INTERNAL_ERROR, "text/plain", String.valueOf(t));
+            }
+        }
+
+        private Response jsonResp(String body) {
+            return newFixedLengthResponse(Response.Status.OK, "application/json; charset=UTF-8", body);
+        }
+
+        private Response fileResp(File f, String mime) throws Exception {
+            InputStream in = new FileInputStream(f);
+            return newFixedLengthResponse(Response.Status.OK, mime, in, (int) f.length());
+        }
+
+        private String mime(String uri) {
+            String u = uri.toLowerCase();
+            if (u.endsWith(".html")) return "text/html; charset=UTF-8";
+            if (u.endsWith(".jpg") || u.endsWith(".jpeg")) return "image/jpeg";
+            if (u.endsWith(".png")) return "image/png";
+            if (u.endsWith(".webp")) return "image/webp";
+            if (u.endsWith(".bmp")) return "image/bmp";
+            if (u.endsWith(".css")) return "text/css; charset=UTF-8";
+            if (u.endsWith(".js")) return "application/javascript; charset=UTF-8";
+            return "application/octet-stream";
+        }
+
+        /* /photos/ 目录列表页：缩略图网格，点开看原图；中文名正常显示 */
+        private String photoPage() {
+            return dirPage("/photos/", new File(ROOT + "/photos"));
+        }
+
+        /* 通用目录列表：图片缩略图网格 + 文件链接 */
+        private String dirPage(String baseUri, File dir) {
+            File[] files = dir.listFiles();
+            List<String> names = new ArrayList<String>();
+            if (files != null) {
+                for (File f : files) if (f.isFile()) names.add(f.getName());
+            }
+            Collections.sort(names);
+            String prefix = baseUri.endsWith("/") ? baseUri : baseUri + "/";
+            StringBuilder h = new StringBuilder();
+            h.append("<!DOCTYPE html><html><head><meta charset=\"utf-8\">");
+            h.append("<meta name=\"viewport\" content=\"width=device-width\">");
+            h.append("<title>照片库 · ").append(names.size()).append(" 个文件</title>");
+            h.append("<style>body{background:#10151c;color:#dde;font:16px sans-serif;margin:0;padding:16px}");
+            h.append("h1{font-size:20px;font-weight:300;opacity:.8;margin:0 0 16px}");
+            h.append(".g{display:flex;flex-wrap:wrap;gap:12px}.it{width:150px;text-align:center}");
+            h.append(".it img{width:150px;height:110px;object-fit:cover;border-radius:6px;background:#222}");
+            h.append(".it a{color:#cdd;font-size:13px;word-break:break-all;text-decoration:none}");
+            h.append(".it a:hover{text-decoration:underline}</style></head><body>");
+            h.append("<h1>照片库 · ").append(names.size()).append(" 个文件</h1><div class=\"g\">");
+            for (String n : names) {
+                String path = prefix + enc(n);
+                String low = n.toLowerCase();
+                boolean img = low.endsWith(".jpg") || low.endsWith(".jpeg") || low.endsWith(".png")
+                           || low.endsWith(".webp") || low.endsWith(".bmp");
+                h.append("<div class=\"it\">");
+                if (img) h.append("<a href=\"").append(path).append("\"><img src=\"").append(path).append("\"></a>");
+                h.append("<a href=\"").append(path).append("\">").append(html(n)).append("</a></div>");
+            }
+            h.append("</div></body></html>");
+            return h.toString();
+        }
+
+        /* URI 编码（保留路径分隔符） */
+        private String enc(String s) {
+            String out = "";
+            byte[] b = s.getBytes(java.nio.charset.Charset.forName("UTF-8"));
+            String hex = "0123456789ABCDEF";
+            for (int i = 0; i < b.length; i++) {
+                int v = b[i] & 0xFF;
+                if ((v >= 'A' && v <= 'Z') || (v >= 'a' && v <= 'z') || (v >= '0' && v <= '9')
+                        || v == '-' || v == '_' || v == '.' || v == '~') out += (char) v;
+                else out += '%' + hex.charAt(v >> 4) + hex.charAt(v & 15);
+            }
+            return out;
+        }
+
+        private String html(String s) {
+            return s.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;").replace("\"", "&quot;");
+        }
+
+        /* 扫描照片目录，返回 JSON 数组（相对路径，字典序） */
+        private String photoList() {
+            File dir = new File(ROOT + "/photos");
+            List<String> names = new ArrayList<String>();
+            File[] files = dir.listFiles();
+            if (files != null) {
+                for (File f : files) {
+                    if (!f.isFile()) continue;
+                    String n = f.getName().toLowerCase();
+                    if (n.endsWith(".jpg") || n.endsWith(".jpeg") || n.endsWith(".png")
+                            || n.endsWith(".webp") || n.endsWith(".bmp")) names.add(f.getName());
+                }
+            }
+            Collections.sort(names);
+            StringBuilder sb = new StringBuilder("[");
+            for (int i = 0; i < names.size(); i++) {
+                if (i > 0) sb.append(',');
+                sb.append('"').append("photos/").append(escape(names.get(i))).append('"');
+            }
+            sb.append(']');
+            return sb.toString();
+        }
+
+        /* 音乐列表 JSON（浏览器打开时的兜底；APK 走 JS 桥） */
+        private String musicListJson() {
+            String[] list = scanMusicReady();
+            StringBuilder sb = new StringBuilder("[");
+            for (int i = 0; i < list.length; i++) {
+                if (i > 0) sb.append(',');
+                sb.append('"').append(escape(list[i])).append('"');
+            }
+            sb.append(']');
+            return sb.toString();
+        }
+
+        /* Java 层抓 open-meteo，绕过 WebView 的证书/CORS 限制 */        private String fetchWeather(Map<String, String> parms) {
+            String lat = parms != null && parms.get("lat") != null ? parms.get("lat") : "22.271";
+            String lon = parms != null && parms.get("lon") != null ? parms.get("lon") : "113.576";
+            String url = "http://api.open-meteo.com/v1/forecast?latitude=" + lat + "&longitude=" + lon
+                + "&current=temperature_2m,relative_humidity_2m,apparent_temperature,weather_code,wind_speed_10m,wind_direction_10m"
+                + "&hourly=temperature_2m,precipitation_probability,weather_code"
+                + "&daily=weather_code,temperature_2m_max,temperature_2m_min,precipitation_probability_max"
+                + "&timezone=Asia%2FShanghai&forecast_days=8";
+            HttpURLConnection conn = null;
+            try {
+                conn = (HttpURLConnection) new URL(url).openConnection();
+                conn.setConnectTimeout(12000);
+                conn.setReadTimeout(12000);
+                conn.setRequestMethod("GET");
+                InputStream in = conn.getInputStream();
+                ByteArrayOutputStream out = new ByteArrayOutputStream();
+                byte[] buf = new byte[8192];
+                int n;
+                while ((n = in.read(buf)) > 0) out.write(buf, 0, n);
+                in.close();
+                return out.toString("UTF-8");
+            } catch (Throwable t) {
+                return "{\"error\":\"" + escape(String.valueOf(t)) + "\"}";
+            } finally {
+                if (conn != null) conn.disconnect();
+            }
+        }
+
+        private String escape(String s) {
+            if (s == null) return "";
+            return s.replace("\\", "\\\\").replace("\"", "\\\"").replace("\n", " ").replace("\r", " ");
+        }
+    }
+}

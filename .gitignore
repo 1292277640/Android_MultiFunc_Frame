@@ -1,0 +1,21 @@
+# Build artifacts
+*.class
+*.dex
+*.ap_
+build/
+classes/
+*.jks
+*.keystore
+
+# Python
+__pycache__/
+*.pyc
+
+# Editor / OS
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
+
+# Local test data
+weather_raw.json
