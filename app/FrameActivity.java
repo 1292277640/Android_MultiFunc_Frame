@@ -1,7 +1,13 @@
 package com.example.frame;
 
 import android.app.Activity;
+import android.app.Notification;
+import android.app.NotificationManager;
+import android.app.PendingIntent;
 import android.content.Context;
+import android.content.Intent;
+import android.graphics.Bitmap;
+import android.graphics.BitmapFactory;
 import android.media.AudioManager;
 import android.media.MediaPlayer;
 import android.os.Bundle;
@@ -33,6 +39,30 @@ public class FrameActivity extends Activity {
     private static final int PORT = 8080;
     private static final String ROOT = "/sdcard/frame";
     private static final String MUSIC_DIR = ROOT + "/music";
+
+    /* ---------------- 持久化日志（整晚运行后 logcat 会被冲掉，这里是铁证） ----------------
+       写到 /sdcard/frame/frame.log，每次启动追加一段，超过 256KB 自动截断保尾。 */
+    private static void log(String tag, String msg) {
+        try {
+            String line = new java.text.SimpleDateFormat("MM-dd HH:mm:ss", Locale.US)
+                    .format(new java.util.Date()) + " " + tag + " " + msg + "\n";
+            java.io.File f = new java.io.File(ROOT, "frame.log");
+            if (f.length() > 256 * 1024) {
+                /* 保尾：读最后 128KB 重写，避免日志无限增长 */
+                java.io.RandomAccessFile raf = new java.io.RandomAccessFile(f, "r");
+                long skip = Math.max(0, raf.length() - 128 * 1024);
+                raf.seek(skip);
+                byte[] tail = new byte[(int) (raf.length() - skip)];
+                raf.readFully(tail);
+                raf.close();
+                java.io.FileOutputStream fos = new java.io.FileOutputStream(f);
+                fos.write(tail); fos.close();
+            }
+            java.io.FileOutputStream fos = new java.io.FileOutputStream(f, true);
+            fos.write(line.getBytes("UTF-8"));
+            fos.close();
+        } catch (Throwable t) { }
+    }
 
     /* ---------------- 音乐引擎 ---------------- */
     private MediaPlayer mp;
@@ -87,6 +117,15 @@ public class FrameActivity extends Activity {
             stateHandler.postDelayed(this, 1000);
         }
     };
+    /* 每 5 分钟记一次内存曲线 + 播放/照片状态，整晚可回溯 */
+    private final Runnable memWatch = new Runnable() {
+        public void run() {
+            log("TICK", "mem=" + memInfo() + " playing=" + snapPlaying
+                    + " photoDir=" + new File(ROOT, "photos").list().length + " music=" + musicReady.size()
+                    + " uptimeS=" + (android.os.SystemClock.elapsedRealtime() / 1000L));
+            stateHandler.postDelayed(this, 5 * 60 * 1000L);
+        }
+    };
 
     private final Handler hideNav = new Handler();
     private final Runnable hideNavRun = new Runnable() {
@@ -105,6 +144,14 @@ public class FrameActivity extends Activity {
     @Override
     public void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
+        log("BOOT", "onCreate pid=" + android.os.Process.myPid()
+                + " mem=" + memInfo() + " ver=2(keepalive+thumb+log)");
+        /* 常驻通知：Activity 不是 Service，用 NotificationManager 挂 ONGOING 通知，
+           降低 Android 4.4 在休眠/低内存时回收 Activity 的概率。图标不占内容区。 */
+        try {
+            NotificationManager nm = (NotificationManager) getSystemService(Context.NOTIFICATION_SERVICE);
+            if (nm != null) nm.notify(7, makeNotification());
+        } catch (Throwable t) { log("KEEP", "notify fail " + t); }
         requestWindowFeature(Window.FEATURE_NO_TITLE);
         getWindow().setFlags(WindowManager.LayoutParams.FLAG_FULLSCREEN,
                 WindowManager.LayoutParams.FLAG_FULLSCREEN);
@@ -136,6 +183,7 @@ public class FrameActivity extends Activity {
         stateHandler.postDelayed(statePush, 1000);
         dirHandler.postDelayed(dirPoll, 1500);
         stateHandler.postDelayed(stateSample, 500);
+        stateHandler.postDelayed(memWatch, 5000);
         /* 启动后把系统音乐流音量设为最大（蓝牙 A2DP 时尤其需要） */
         mainHandler.postDelayed(new Runnable() {
             public void run() { setVolume(100); }
@@ -143,6 +191,33 @@ public class FrameActivity extends Activity {
 
         hideNav.postDelayed(hideNavRun, 500);
         hideNav.postDelayed(hideNavRun, 2000);
+    }
+
+    /* 前台服务通知（API19 兼容写法） */
+    private Notification makeNotification() {
+        Intent i = new Intent(this, FrameActivity.class);
+        i.setFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_SINGLE_TOP);
+        PendingIntent pi = PendingIntent.getActivity(this, 0, i, PendingIntent.FLAG_UPDATE_CURRENT);
+        Notification n = new Notification(android.R.drawable.ic_media_play, "画框运行中", System.currentTimeMillis());
+        n.flags |= Notification.FLAG_ONGOING_EVENT | Notification.FLAG_NO_CLEAR;
+        try {
+            n.setLatestEventInfo(this, "电子画框", "照片轮播 · 音乐 · 天气", pi);
+        } catch (Throwable t) { }
+        return n;
+    }
+
+    /* 当前进程 PSS 近似（VmRSS KB），写日志用 */
+    private String memInfo() {
+        try {
+            java.io.BufferedReader r = new java.io.BufferedReader(
+                    new java.io.FileReader("/proc/" + android.os.Process.myPid() + "/status"));
+            String line;
+            while ((line = r.readLine()) != null) {
+                if (line.startsWith("VmRSS:")) { r.close(); return line.trim(); }
+            }
+            r.close();
+        } catch (Throwable t) { }
+        return "?";
     }
 
     /* ---------------- 音乐引擎 ---------------- */
@@ -629,16 +704,51 @@ public class FrameActivity extends Activity {
 
     @Override
     protected void onDestroy() {
+        log("LIFE", "onDestroy mem=" + memInfo());
         stateHandler.removeCallbacks(statePush);
         dirHandler.removeCallbacks(dirPoll);
         stateHandler.removeCallbacks(stateSample);
+        stateHandler.removeCallbacks(memWatch);
         if (mp != null) {
             try { mp.stop(); } catch (Throwable t) { }
             try { mp.release(); } catch (Throwable t) { }
             mp = null;
         }
-        if (server != null) server.stop();
+        try {
+            NotificationManager nm = (NotificationManager) getSystemService(Context.NOTIFICATION_SERVICE);
+            if (nm != null) nm.cancel(7);
+        } catch (Throwable t) { }
+        if (server != null) { server.stop(); server = null; }
+        if (web != null) {
+            try { web.clearCache(true); } catch (Throwable t) { }
+            try { web.destroy(); } catch (Throwable t) { }
+            web = null;
+        }
         super.onDestroy();
+    }
+
+    @Override
+    protected void onPause() {
+        log("LIFE", "onPause mem=" + memInfo());
+        super.onPause();
+    }
+
+    @Override
+    protected void onResume() {
+        super.onResume();
+        log("LIFE", "onResume mem=" + memInfo());
+    }
+
+    @Override
+    public void onLowMemory() {
+        log("MEM", "onLowMemory mem=" + memInfo());
+        super.onLowMemory();
+    }
+
+    @Override
+    public void onTrimMemory(int level) {
+        log("MEM", "onTrimMemory level=" + level + " mem=" + memInfo());
+        super.onTrimMemory(level);
     }
 
     @Override
@@ -662,6 +772,8 @@ public class FrameActivity extends Activity {
                 if (uri.startsWith("/api/music")) return jsonResp(musicListJson());
                 if (uri.startsWith("/api/frametime")) return jsonResp(String.valueOf(frameTime()));
                 if (uri.startsWith("/api/weather")) return jsonResp(fetchWeather(session.getParms()));
+                /* 缩略图：轮播专用，阻止 207 张大图把 WebView 撑到 475MB */
+                if (uri.startsWith("/api/thumb")) return thumbResp(session.getParms());
                 if (uri.equals("/")) uri = "/frame.html";
                 // /photos/ 目录 → 文件列表页；/photos/xxx.jpg → 图片内容
                 if (uri.equals("/photos") || uri.equals("/photos/")) {
@@ -686,6 +798,53 @@ public class FrameActivity extends Activity {
         private Response fileResp(File f, String mime) throws Exception {
             InputStream in = new FileInputStream(f);
             return newFixedLengthResponse(Response.Status.OK, mime, in, (int) f.length());
+        }
+
+        /* 缩略图：先用 inJustDecodeBounds 读尺寸，再按目标边采样解码，
+           原始 2736x3648 JPEG 解码占 38MB → 缩到 960 边长只占 ~1.2MB。
+           decode 后立即 recycle()，不持有 Bitmap 引用。 */
+        private Response thumbResp(Map<String, String> parms) {
+            String name = parms == null ? null : parms.get("name");
+            if (name == null || name.length() == 0) {
+                return newFixedLengthResponse(Response.Status.NOT_FOUND, "text/plain", "no name");
+            }
+            File f = new File(ROOT, name.startsWith("photos/") ? name : "photos/" + name);
+            if (!f.isFile()) {
+                return newFixedLengthResponse(Response.Status.NOT_FOUND, "text/plain", "404");
+            }
+            Bitmap bm = null;
+            try {
+                BitmapFactory.Options o = new BitmapFactory.Options();
+                o.inJustDecodeBounds = true;
+                BitmapFactory.decodeFile(f.getPath(), o);
+                int target = 900;
+                int maxSide = Math.max(o.outWidth, o.outHeight);
+                /* BitmapFactory 的 inSampleSize 会向下取到 2 的幂，
+                   这里显式算 2 的幂，避免 3648/960=3 实际按 2 解码（仍占 10MB）。 */
+                int sample = 1;
+                while (maxSide / (sample * 2) >= target) sample *= 2;
+                if (sample < 1) sample = 1;
+                o.inJustDecodeBounds = false;
+                o.inSampleSize = sample;
+                bm = BitmapFactory.decodeFile(f.getPath(), o);
+                if (bm == null) {
+                    return newFixedLengthResponse(Response.Status.NOT_FOUND, "text/plain", "decode fail");
+                }
+                java.io.ByteArrayOutputStream bos = new java.io.ByteArrayOutputStream();
+                bm.compress(Bitmap.CompressFormat.JPEG, 82, bos);
+                byte[] data = bos.toByteArray();
+                Response r = newFixedLengthResponse(Response.Status.OK, "image/jpeg",
+                        new java.io.ByteArrayInputStream(data), data.length);
+                /* 关键：no-store 不让 Chromium 把 207 张缩略图都堆进 image cache。
+                   只保留当前显示的 1~2 张解码图，内存恒定不随时间累积。 */
+                r.addHeader("Cache-Control", "no-store");
+                r.addHeader("Pragma", "no-cache");
+                return r;
+            } catch (Throwable t) {
+                return newFixedLengthResponse(Response.Status.INTERNAL_ERROR, "text/plain", String.valueOf(t));
+            } finally {
+                if (bm != null) { try { bm.recycle(); } catch (Throwable t) { } }
+            }
         }
 
         private String mime(String uri) {

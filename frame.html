@@ -549,15 +549,22 @@ function startBg(){
   function set(){
     var next=els[1-bi], cur=els[bi];
     var url=list[id%list.length];
+    /* 缩略图：原图 2736x3648 解码占 38MB，207 张能把 WebView 撑爆。
+       APK 侧 /api/thumb 返回 960 边长（约 1.2MB）+ no-store，内存恒定。
+       浏览器/Via 没这个接口时退回原图。 */
+    var src = (location.protocol==='http:' && url.indexOf('photos/')===0)
+      ? '/api/thumb?name='+encodeURIComponent(url) : url;
     var im=new Image();
     im.onload=function(){
-      next.style.backgroundImage='url("'+url+'")';
+      next.style.backgroundImage='url("'+src+'")';
       next.classList.add('on');
       cur.classList.remove('on');
       bi=1-bi;id++;
+      /* 立刻断开回调，让 Image 对象可被 GC（Chrome 30 闭包会持有 DOM） */
+      im.onload=null; im.onerror=null;
     };
     im.onerror=function(){ id++; if(id<list.length*2) setTimeout(set,200); };
-    im.src=url;
+    im.src=src;
   }
   set();if(list.length>1)bgTimer=setInterval(set,15000);
 }
