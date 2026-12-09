@@ -23,9 +23,11 @@
 - 🧠 **Memory-safe slideshow / 内存安全轮播** — large JPEGs are downscaled server-side to ~684×912 thumbnails (`no-store`), avoiding hundreds of MB of decoded bitmaps accumulating in WebView during all-night runs. A persistent notification keeps the process alive.
 - 📝 **Persistent log / 持久日志** — lifecycle, memory every 5 min and low-memory events are appended to `/sdcard/frame/frame.log` (survives logcat buffer wrap).
 
-## 📱 Screenshot / 截图
+## 📱 Screenshots / 截图
 
-![Photo frame with butterfly & caterpillar photos](docs/screenshot-main.png)
+| Butterfly | Grass |
+|---|---|
+| ![Butterfly wallpaper](docs/screenshot-main.png) | ![Grass wallpaper](docs/screenshot-grass.png) |
 
 ## 🚀 Quick start / 快速开始
 
@@ -142,7 +144,7 @@ scripts/
   update_seed.py        # refresh offline weather seed only
   make_bg.py            # regenerate the 4 default wallpapers
 bg1.jpg ~ bg4.jpg       # default wallpapers
-docs/                   # screenshots
+docs/                   # screenshots (butterfly + grass)
 android-frame.apk       # prebuilt, signed APK
 ```
 
