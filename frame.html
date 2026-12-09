@@ -369,8 +369,10 @@ function localizeWX(w){
   if(!w)return w;
   w.desc=desc(w.code);
   var m=w.meta||'';
-  var feels=(m.match(/体感\s*(-?\d+)/)||[])[1];
-  var hum=(m.match(/湿度\s*(\d+)/)||[])[1];
+  /* 兼容多语言缓存：meta 可能已被其它语言重写过，纯中文正则会抽空。
+     统一用「数值+单位」匹配（° 前是体感，% 前是湿度），不依赖标签语言。 */
+  var feels=(m.match(/(-?\d+)\s*°/)||[])[1];
+  var hum=(m.match(/(\d+)\s*%/)||[])[1];
   var wind=(m.match(/(\d+)\s*km\/h/)||[])[1];
   var dir=(m.match(/(北|东北|东|东南|南|西南|西|西北)风/)||[])[1];
   if(feels!==undefined||hum!==undefined||wind!==undefined){
