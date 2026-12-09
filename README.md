@@ -3,8 +3,6 @@
 > 把闲置 Android 平板变成电子画框：照片轮播、音乐播放、实时天气、24H 曲线和七日预报，全部贴边排布，中间留给照片。
 > Turn an idle Android tablet into a photo frame: photo slideshow, music player, live weather, 24h chart and 7-day forecast — all docked to the edges, leaving the center for your photos.
 
-![Main screenshot](docs/screenshot-main.png)
-
 [![APK](https://img.shields.io/badge/APK-download-brightgreen)](../../releases)
 [![Platform](https://img.shields.io/badge/platform-Android%204.4%2B-blue)](https://www.android.com/)
 [![License](https://img.shields.io/badge/license-MIT-orange)](LICENSE)
@@ -22,12 +20,6 @@
 - 📁 **Smart file scanning / 智能扫描** — files are only added after size + mtime stay stable for 3 scans, so partially-copied files never enter the list. Identical lists cause zero DOM changes.
 - 🧠 **Memory-safe slideshow / 内存安全轮播** — large JPEGs are downscaled server-side to ~684×912 thumbnails (`no-store`), avoiding hundreds of MB of decoded bitmaps accumulating in WebView during all-night runs. A persistent notification keeps the process alive.
 - 📝 **Persistent log / 持久日志** — lifecycle, memory every 5 min and low-memory events are appended to `/sdcard/frame/frame.log` (survives logcat buffer wrap).
-
-## 📱 Screenshots / 截图
-
-| English (auto) | 日本語 |
-|---|---|
-| ![EN](docs/screenshot-main.png) | ![JA](docs/screenshot-japanese.png) |
 
 ## 🚀 Quick start / 快速开始
 
@@ -144,7 +136,6 @@ scripts/
   update_seed.py        # refresh offline weather seed only
   make_bg.py            # regenerate the 4 default wallpapers
 bg1.jpg ~ bg4.jpg       # default wallpapers
-docs/                   # screenshots
 android-frame.apk       # prebuilt, signed APK
 ```
 
