@@ -985,7 +985,7 @@ public class FrameActivity extends Activity {
                 + "&current=temperature_2m,relative_humidity_2m,apparent_temperature,weather_code,wind_speed_10m,wind_direction_10m"
                 + "&hourly=temperature_2m,precipitation_probability,weather_code"
                 + "&daily=weather_code,temperature_2m_max,temperature_2m_min,precipitation_probability_max"
-                + "&timezone=Asia%2FShanghai&forecast_days=8";
+                + "&timezone=Asia%2FShanghai&forecast_days=16";
             HttpURLConnection conn = null;
             try {
                 conn = (HttpURLConnection) new URL(url).openConnection();
