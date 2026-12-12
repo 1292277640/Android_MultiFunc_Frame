@@ -8,7 +8,7 @@
 *{margin:0;padding:0;box-sizing:border-box;-webkit-tap-highlight-color:transparent}
 html,body{width:100%;height:100%;overflow:hidden;background:#0a0e17;font-family:-webkit-system-font,"Helvetica Neue",Arial,sans-serif;color:#fff}
 #stage{position:relative;width:100%;height:100%;overflow:hidden}
-.bg{position:absolute;top:0;left:0;width:100%;height:100%;background-size:cover;background-position:center;opacity:0;transition:opacity 1.6s ease}
+.bg{position:absolute;top:0;left:0;width:100%;height:100%;background-size:contain;background-repeat:no-repeat;background-position:center center;opacity:0;transition:opacity 1.6s ease}
 .bg.on{opacity:1}
 #veil{position:absolute;top:0;left:0;width:100%;height:100%;background:linear-gradient(180deg,rgba(6,10,20,.30) 0%,rgba(6,10,20,.06) 30%,rgba(6,10,20,.08) 60%,rgba(6,10,20,.55) 100%)}
 /* 布局原则：所有卡片贴边，中心留空。padding-right 给右侧音乐栏让位 */
@@ -34,13 +34,14 @@ html,body{width:100%;height:100%;overflow:hidden;background:#0a0e17;font-family:
 .panel{background:rgba(10,16,28,.34);border:1px solid rgba(255,255,255,.13);border-radius:1.8vh;padding:2vh 2.2vw;-webkit-backdrop-filter:blur(8px)}
 /* 右列：24H 图表卡 */
 #rightcol{position:absolute;right:0;top:0;bottom:0;width:205px;z-index:5;display:flex;flex-direction:column;gap:0;padding:0 0 0 4px;box-sizing:border-box}
-#now{flex:0 0 auto;width:100%;height:auto;display:flex;align-items:center;gap:9px;padding:11px 8px;border-radius:0;border:none;border-top:1px solid rgba(255,255,255,.14)}
+#now{flex:0 0 auto;width:100%;height:auto;display:flex;align-items:center;gap:17px;padding:11px 14px 11px 8px;border-radius:0;border:none;border-top:1px solid rgba(255,255,255,.14)}
+#nowleft{width:64px;flex:0 0 auto;display:flex;flex-direction:column;align-items:center}
 #nowicon{width:44px;height:44px;flex:0 0 auto}
-#nowtxt{min-width:0;white-space:nowrap}
+#nowtxt{min-width:0;white-space:nowrap;margin-left:auto;text-align:right}
 #nowtemp{font-size:34px;font-weight:200;line-height:1;font-variant-numeric:tabular-nums}
 #nowtemp sup{font-size:14px;opacity:.75;vertical-align:top}
-#nowdesc{font-size:13px;opacity:.85;margin-top:3px}
-#nowmeta{font-size:11px;opacity:.62;margin-top:5px;line-height:1.45}
+#nowdesc{font-size:12px;opacity:.85;margin-top:4px;text-align:center;white-space:normal;line-height:1.25}
+#nowmeta{font-size:11px;opacity:.62;margin-top:5px;line-height:1.45;text-align:right}
 #nowmeta span{display:block;white-space:nowrap}
 #chartbox{flex:0 0 auto;width:100%;height:16vh;overflow:hidden;padding:1vh .6vw .5vh;box-sizing:border-box;border-radius:0;border:none;border-left:none;border-top:1px solid rgba(255,255,255,.14);display:flex;flex-direction:column}
 #charttitle{font-size:11px;opacity:.7;letter-spacing:.06em;margin-bottom:2px}
@@ -62,8 +63,13 @@ html,body{width:100%;height:100%;overflow:hidden;background:#0a0e17;font-family:
 #mtitle{white-space:nowrap;font-size:13px;font-size:1.8vh;letter-spacing:.16em;opacity:.7;font-weight:400;flex:0 0 auto}
 #mtitle b{color:#ffd68a;font-weight:600}
 #mtitleText{white-space:nowrap}
-#langbtn{float:right;opacity:.55;font-size:1.4vh;letter-spacing:0;cursor:pointer;border:1px solid rgba(255,255,255,.18);border-radius:.5vh;padding:0 .5vw;line-height:1.4}
-#langbtn:active{opacity:1;background:rgba(255,214,138,.18)}
+#langbtn{display:none}
+#langcard{flex:0 0 auto;width:100%;margin-top:6px;padding:7px 8px 8px;box-sizing:border-box;border-radius:0;border:none;border-top:1px solid rgba(255,255,255,.14)}
+.lang-title{font-size:10px;opacity:.62;letter-spacing:.08em;margin-bottom:5px}
+.lang-opts{display:flex;gap:5px}
+.lang-opt{flex:1;text-align:center;font-size:11px;line-height:1.5;padding:3px 0;cursor:pointer;border:1px solid rgba(255,255,255,.2);border-radius:5px;opacity:.7;white-space:nowrap}
+.lang-opt.on{background:#ffd68a;color:#0a0e17;border-color:#ffd68a;opacity:1;font-weight:600}
+.lang-opt:active{opacity:1}
 #mlist{flex:1 1 auto;overflow-y:auto;overflow-x:hidden;-webkit-overflow-scrolling:touch;margin:1vh 0;min-height:0}
 .mi{display:flex;align-items:center;gap:.5vw;padding:.85vh .5vw;font-size:1.6vh;opacity:.72;border-radius:.8vh;white-space:nowrap}
 .mi .n{flex:0 0 auto;width:2.6vh;opacity:.42;font-variant-numeric:tabular-nums;font-size:1.4vh}
@@ -103,11 +109,22 @@ html,body{width:100%;height:100%;overflow:hidden;background:#0a0e17;font-family:
           <div id="time"><span id="hm">00:00</span><span class="sec" id="ss">:00</span></div>
           <div id="date"></div>
         </div>
+        <div id="langcard" class="panel">
+          <div class="lang-title" id="langTitle">语言 / Language</div>
+          <div class="lang-opts">
+            <span class="lang-opt" data-lang="zh">中文</span>
+            <span class="lang-opt" data-lang="en">EN</span>
+            <span class="lang-opt" data-lang="ja">日本語</span>
+            <span class="lang-opt" data-lang="ko">한국어</span>
+          </div>
+        </div>
         <div id="now" class="panel">
-          <div id="nowicon"></div>
+          <div id="nowleft">
+            <div id="nowicon"></div>
+            <div id="nowdesc"></div>
+          </div>
           <div id="nowtxt">
             <div id="nowtemp"></div>
-            <div id="nowdesc"></div>
             <div id="nowmeta"></div>
           </div>
         </div>
@@ -207,7 +224,7 @@ document.addEventListener('DOMContentLoaded',function(){
 /* 内嵌兜底数据（生成时写入，无网时用） */
 /*__SEED_START__*/
 var SEED = {"city":"珠海","updated":"12-07 23:15","temp":25,"code":51,"desc":"毛毛雨","meta":"<span>体感 29°</span><span>湿度 94%</span><span>风速 12 km/h</span>","hourly":[{"h":"00","t":25,"p":0},{"h":"01","t":25,"p":0},{"h":"02","t":25,"p":2},{"h":"03","t":25,"p":7},{"h":"04","t":25,"p":13},{"h":"05","t":25,"p":18},{"h":"06","t":25,"p":21},{"h":"07","t":25,"p":23},{"h":"08","t":26,"p":27},{"h":"09","t":27,"p":34},{"h":"10","t":28,"p":43},{"h":"11","t":28,"p":53},{"h":"12","t":28,"p":64},{"h":"13","t":28,"p":76},{"h":"14","t":28,"p":84},{"h":"15","t":27,"p":86},{"h":"16","t":27,"p":84},{"h":"17","t":26,"p":76},{"h":"18","t":25,"p":59},{"h":"19","t":25,"p":37},{"h":"20","t":25,"p":20},{"h":"21","t":25,"p":13},{"h":"22","t":25,"p":11},{"h":"23","t":25,"p":12}],"daily":[{"d":"周一","c":53,"h":28,"l":24},{"d":"周二","c":95,"h":24,"l":20},{"d":"周三","c":95,"h":20,"l":17},{"d":"周四","c":95,"h":18,"l":16},{"d":"周五","c":51,"h":21,"l":17},{"d":"周六","c":53,"h":24,"l":18},{"d":"周日","c":3,"h":20,"l":15}]};
-/*__SEED_END__*/var BGS = ["bg1.jpg", "bg2.jpg", "bg3.jpg", "bg4.jpg"];
+/*__SEED_END__*/var BGS = ["bg1_v2.jpg", "bg2_v2.jpg", "bg3_v2.jpg", "bg4_v2.jpg"];
 /* ===================================================================
    ↓↓↓  配置区：直接改这几行，改完拷回平板，点右上角标题即可重载  ↓↓↓
    =================================================================== */
@@ -232,7 +249,7 @@ var I18N = {
     reloading:'正在重载…', updateBar:'页面已更新 · 点此重载',
     errHead:'页面脚本出错：', errReason:'常见原因：手改 frame.html 漏了引号/括号，或保存时文件被截断。',
     errRecover:'恢复：把完整版 frame.html 重新拷回 /sdcard/frame/frame.html', renderErr:'渲染错误: ',
-    feels:'体感', humidity:'湿度', windSpeed:'风速', wind:'风', kmh:'km/h', dateFmt:'{m}月{d}日', label:'中',
+    feels:'体感温度', humidity:'相对湿度', windSpeed:'风速', wind:'风', kmh:'km/h', dateFmt:'{m}月{d}日', label:'中', langTitle:'语言',
     wx:{clear:'晴',partly:'晴间多云',cloudy:'多云',overcast:'阴',fog:'雾',drizzle:'毛毛雨',rain:'雨',snow:'雪',shower:'阵雨',snowshow:'阵雪',thunder:'雷阵雨',cloud:'云'},
     dirs:['北','东北','东','东南','南','西南','西','西北'],
     week:['周日','周一','周二','周三','周四','周五','周六']
@@ -246,7 +263,7 @@ var I18N = {
     reloading:'Reloading…', updateBar:'Page updated · tap to reload',
     errHead:'Script error: ', errReason:'Common cause: a missing quote/bracket in frame.html, or a truncated file.',
     errRecover:'Recovery: copy the full frame.html back to /sdcard/frame/frame.html', renderErr:'Render error: ',
-    feels:'Feels', humidity:'Humidity', windSpeed:'Wind', wind:'', kmh:' km/h', dateFmt:'{m}/{d}', label:'EN',
+    feels:'Feels', humidity:'Humidity', windSpeed:'Wind', wind:'', kmh:' km/h', dateFmt:'{m}/{d}', label:'EN', langTitle:'Language',
     wx:{clear:'Clear',partly:'Mostly clear',cloudy:'Cloudy',overcast:'Overcast',fog:'Fog',drizzle:'Drizzle',rain:'Rain',snow:'Snow',shower:'Showers',snowshow:'Snow showers',thunder:'Thunderstorm',cloud:'Cloudy'},
     dirs:['N','NE','E','SE','S','SW','W','NW'],
     week:['Sun','Mon','Tue','Wed','Thu','Fri','Sat']
@@ -260,7 +277,7 @@ var I18N = {
     reloading:'再読み込み中…', updateBar:'ページが更新されました · タップで再読み込み',
     errHead:'スクリプトエラー：', errReason:'原因：frame.html の引用符・括弧の漏れ、またはファイルの途中切れ。',
     errRecover:'復旧：完全版 frame.html を /sdcard/frame/frame.html に戻してください', renderErr:'描画エラー: ',
-    feels:'体感', humidity:'湿度', windSpeed:'風速', wind:'風', kmh:' km/h', dateFmt:'{m}月{d}日', label:'日',
+    feels:'体感', humidity:'湿度', windSpeed:'風速', wind:'風', kmh:' km/h', dateFmt:'{m}月{d}日', label:'日', langTitle:'言語',
     wx:{clear:'晴れ',partly:'晴れ時々くもり',cloudy:'くもり',overcast:'曇り',fog:'霧',drizzle:'小雨',rain:'雨',snow:'雪',shower:'にわか雨',snowshow:'にわか雪',thunder:'雷雨',cloud:'くもり'},
     dirs:['北','北東','東','南東','南','南西','西','北西'],
     week:['日','月','火','水','木','金','土']
@@ -274,7 +291,7 @@ var I18N = {
     reloading:'다시 불러오는 중…', updateBar:'페이지 업데이트됨 · 눌러서 새로고침',
     errHead:'스크립트 오류: ', errReason:'원인: frame.html 의 따옴표·괄호 누락 또는 파일 잘림.',
     errRecover:'복구: 전체 frame.html 을 /sdcard/frame/frame.html 에 다시 넣으세요', renderErr:'렌더 오류: ',
-    feels:'체감', humidity:'습도', windSpeed:'바람', wind:'', kmh:' km/h', dateFmt:'{m}월 {d}일', label:'한',
+    feels:'체감', humidity:'습도', windSpeed:'바람', wind:'', kmh:' km/h', dateFmt:'{m}월 {d}일', label:'한', langTitle:'언어',
     wx:{clear:'맑음',partly:'대체로 맑음',cloudy:'구름 많음',overcast:'흐림',fog:'안개',drizzle:'이슬비',rain:'비',snow:'눈',shower:'소나기',snowshow:'눈보라',thunder:'뇌우',cloud:'구름'},
     dirs:['북','북동','동','남동','남','남서','서','북서'],
     week:['일','월','화','수','목','금','토']
@@ -290,7 +307,11 @@ function __t(k,v){
   return s;
 }
 function setLangs(){var p=['zh','en','ja','ko'];if(p.indexOf(CUR_LANG)<0)return;
-  var e=document.getElementById('langbtn');if(e)e.textContent=I18N[CUR_LANG].label;}
+  var e=document.getElementById('langbtn');if(e)e.textContent=I18N[CUR_LANG].label;
+  var opts=document.querySelectorAll('#langcard .lang-opt');
+  for(var i=0;i<opts.length;i++){var o=opts[i];
+    if(o.getAttribute('data-lang')===CUR_LANG)o.className='lang-opt on';else o.className='lang-opt';}
+  var t=document.getElementById('langTitle');if(t)t.textContent=__t('langTitle');}
 function applyLang(){
   var d=I18N[CUR_LANG]||I18N.zh;
   var set=function(id,txt){var e=document.getElementById(id);if(e)e.textContent=txt;};
@@ -329,7 +350,7 @@ var CSS_EXTRA = '';
    ↑↑↑  配置区结束  ↑↑↑
    =================================================================== */
 var WX = SEED;
-var CACHE_KEY = 'frame_weather_v2';
+var CACHE_KEY = 'frame_weather_v3';
 
 function icon(code){
   var h = '<svg viewBox="0 0 100 100" width="100%" height="100%" xmlns="http://www.w3.org/2000/svg">';
@@ -376,10 +397,10 @@ function localizeWX(w){
   var wind=(m.match(/(\d+)\s*km\/h/)||[])[1];
   var dir=(m.match(/(北|东北|东|东南|南|西南|西|西北)风/)||[])[1];
   if(feels!==undefined||hum!==undefined||wind!==undefined){
-    var meta='<span>'+__t('feels')+' '+(feels||'')+'°</span><span>'+__t('humidity')+' '+(hum||'')+'%</span>';
+    var meta='<span>'+(feels||'')+'° '+__t('feels')+'</span><span>'+(hum||'')+'% '+__t('humidity')+'</span>';
     if(dir){var zh=['北','东北','东','东南','南','西南','西','西北'];var di=zh.indexOf(dir);
-      meta+='<span>'+dirName(di*45)+__t('wind')+' '+(wind||'')+__t('kmh')+'</span>';}
-    else meta+='<span>'+__t('windSpeed')+' '+(wind||'')+__t('kmh')+'</span>';
+      meta+='<span>'+(wind||'')+__t('kmh')+' '+dirName(di*45)+__t('wind')+'</span>';}
+    else meta+='<span>'+(wind||'')+__t('kmh')+' '+__t('windSpeed')+'</span>';
     w.meta=meta;
   }
   var zhW=['周日','周一','周二','周三','周四','周五','周六'];
@@ -747,7 +768,7 @@ function parse(d){
   for(var i=1;i<Math.min(8,dy.time.length);i++){
     var dt=new Date(dy.time[i]+'T00:00:00');
     ds.push({d:__t('week')[dt.getDay()],c:dy.weather_code[i],h:Math.round(dy.temperature_2m_max[i]),l:Math.round(dy.temperature_2m_min[i]),p:dy.precipitation_probability_max[i]||0});}
-  var meta='<span>'+__t('feels')+' '+Math.round(c.apparent_temperature)+'°</span><span>'+__t('humidity')+' '+c.relative_humidity_2m+'%</span><span>'+dirName(c.wind_direction_10m)+__t('wind')+' '+Math.round(c.wind_speed_10m)+__t('kmh')+'</span>';
+  var meta='<span>'+Math.round(c.apparent_temperature)+'° '+__t('feels')+'</span><span>'+c.relative_humidity_2m+'% '+__t('humidity')+'</span><span>'+Math.round(c.wind_speed_10m)+__t('kmh')+' '+dirName(c.wind_direction_10m)+__t('wind')+'</span>';
   return {updated:c.time.slice(5,16).replace('T',' '),temp:Math.round(c.temperature_2m),code:c.weather_code,desc:desc(c.weather_code),meta:meta,hourly:hs,daily:ds};
 }
 function saveCache(w){try{localStorage.setItem(CACHE_KEY,JSON.stringify({t:Date.now(),w:w}));}catch(e){}}
@@ -861,24 +882,35 @@ function initLang(){
   try{if(hasBridge()&&AndroidMusic.locale)sys=AndroidMusic.locale()||'';}catch(e){}
   if(!sys){try{sys=navigator.language||navigator.userLanguage||'';}catch(e){}}
   sys=(''+sys).toLowerCase();
+  /* 系统语言猜测：这台机 ROM 报 en 但用户要中文，en 一律兜底成中文。
+     显式手动选择（frame_lang）优先，仍可切到 en/ja/ko 并记住。 */
   var guess='zh';
   if(sys.indexOf('ja')===0)guess='ja';
   else if(sys.indexOf('ko')===0)guess='ko';
-  else if(sys.indexOf('en')===0)guess='en';
-  else if(sys.indexOf('zh')===0)guess='zh';
   CUR_LANG=forced||(LANG_CODES.indexOf(saved)>=0?saved:guess);
 }
 /* 点语言按钮循环切换并记住选择 */
 (function(){
-  var b=document.getElementById('langbtn');
-  if(!b)return;
-  b.addEventListener('click',function(e){
-    if(e&&e.stopPropagation)e.stopPropagation();
-    CUR_LANG=LANG_CODES[(LANG_CODES.indexOf(CUR_LANG)+1)%LANG_CODES.length];
+  var choose=function(code){
+    if(!I18N[code])return;
+    CUR_LANG=code;
     try{localStorage.setItem('frame_lang',CUR_LANG);}catch(e){}
     applyLang();
+  };
+  /* 新语言卡：四个按钮直接选 */
+  var opts=document.querySelectorAll('#langcard .lang-opt');
+  for(var i=0;i<opts.length;i++){(function(o){
+    o.addEventListener('click',function(e){
+      if(e&&e.stopPropagation)e.stopPropagation();
+      choose(o.getAttribute('data-lang'));
+    },false);
+  })(opts[i]);}
+  /* 旧小按钮隐藏了，但保留循环切换兼容（万一别处引用） */
+  var b=document.getElementById('langbtn');
+  if(b)b.addEventListener('click',function(e){
+    if(e&&e.stopPropagation)e.stopPropagation();
+    choose(LANG_CODES[(LANG_CODES.indexOf(CUR_LANG)+1)%LANG_CODES.length]);
   },false);
-  b.addEventListener('dblclick',function(e){if(e&&e.stopPropagation)e.stopPropagation();},false);
 })();
 
 window.onload=function(){

@@ -13,11 +13,11 @@
 
 ## ✨ Features / 功能
 
-- 🖼️ **Photo slideshow / 照片轮播** — drop images into `/sdcard/frame/photos/`, auto-detected in ~1s, 15s interval with preloading (no flicker).
-- 🎵 **Music player / 音乐播放** — native `MediaPlayer`, supports mp3 / m4a / mp4 / aac / ogg / wav / **flac** / mid / amr / wma / mka / opus / ape / aiff. Click to play, auto-next, and **system-level volume control** (works with Bluetooth speakers).
+- 🖼️ **Photo slideshow / 照片轮播** — drop images into `/sdcard/frame/photos/`, auto-detected in ~1s, 15s interval with preloading (no flicker). Photos fit completely and centered (`contain`, no cropping); EXIF orientation is baked into thumbnails so portrait shots display upright.
+- 🎵 **Music player / 音乐播放** — native `MediaPlayer`, supports mp3 / m4a / mp4 / aac / ogg / wav / **flac** / mid / amr / wma / mka / opus / ape / aiff. Click to play, auto-next, and **system-level volume control** (works with Bluetooth speakers). Startup volume is set to 50% to avoid sudden loud music.
 - 🌤️ **Live weather / 实时天气** — open-meteo API via local proxy, 24h temperature/rain chart, 7-day forecast, auto-refresh every 30 min with offline cache.
 - 🕐 **Clock / 时钟** — large centered time with aligned seconds, date and weekday.
-- 🌍 **Multilingual / 多语言** — 中文 / English / 日本語 / 한국어. Auto-detects system language; tap the language badge on the music title to cycle manually. Selection is remembered.
+- 🌍 **Multilingual / 多语言** — 中文 / English / 日本語 / 한국어. A dedicated language card above the weather panel lets you pick one directly; the choice is remembered across restarts. System language defaults to Chinese when unknown.
 - 🔥 **Hot reload / 热更新** — edit `frame.html` and push it to the tablet; the page detects the change and offers a one-tap reload. No app restart needed.
 - 📁 **Smart file scanning / 智能扫描** — files are only added after size + mtime stay stable for 3 scans, so partially-copied files never enter the list. Identical lists cause zero DOM changes.
 - 🧠 **Memory-safe slideshow / 内存安全轮播** — large JPEGs are downscaled server-side to ~684×912 thumbnails (`no-store`), avoiding hundreds of MB of decoded bitmaps accumulating in WebView during all-night runs. A persistent notification keeps the process alive.

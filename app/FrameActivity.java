@@ -8,7 +8,9 @@ import android.content.Context;
 import android.content.Intent;
 import android.graphics.Bitmap;
 import android.graphics.BitmapFactory;
+import android.graphics.Matrix;
 import android.media.AudioManager;
+import android.media.ExifInterface;
 import android.media.MediaPlayer;
 import android.os.Bundle;
 import android.os.Handler;
@@ -184,9 +186,9 @@ public class FrameActivity extends Activity {
         dirHandler.postDelayed(dirPoll, 1500);
         stateHandler.postDelayed(stateSample, 500);
         stateHandler.postDelayed(memWatch, 5000);
-        /* 启动后把系统音乐流音量设为最大（蓝牙 A2DP 时尤其需要） */
+        /* 启动后把系统音乐流音量设为 50%（老任要求，避免太吵） */
         mainHandler.postDelayed(new Runnable() {
-            public void run() { setVolume(100); }
+            public void run() { setVolume(50); }
         }, 1200);
 
         hideNav.postDelayed(hideNavRun, 500);
@@ -829,6 +831,32 @@ public class FrameActivity extends Activity {
                 bm = BitmapFactory.decodeFile(f.getPath(), o);
                 if (bm == null) {
                     return newFixedLengthResponse(Response.Status.NOT_FOUND, "text/plain", "decode fail");
+                }
+                /* EXIF 方向：BitmapFactory 不读 EXIF，相机竖拍的照片物理像素是横的、
+                   EXIF Orientation=6/8，直接显示会躺倒。读标签把旋转 bake 进像素，
+                   压缩后再无方向标记，画框/电脑两边方向一致。 */
+                int orientation = 1;
+                try {
+                    orientation = new ExifInterface(f.getPath()).getAttributeInt(
+                            ExifInterface.TAG_ORIENTATION, ExifInterface.ORIENTATION_NORMAL);
+                } catch (Throwable ignore) { }
+                int degrees = 0;
+                boolean flipH = false;
+                switch (orientation) {
+                    case ExifInterface.ORIENTATION_ROTATE_90:  degrees = 90;  break;
+                    case ExifInterface.ORIENTATION_ROTATE_180: degrees = 180; break;
+                    case ExifInterface.ORIENTATION_ROTATE_270: degrees = 270; break;
+                    case ExifInterface.ORIENTATION_FLIP_HORIZONTAL: flipH = true; break;
+                    case ExifInterface.ORIENTATION_TRANSVERSE: degrees = 90; flipH = true; break;
+                    case ExifInterface.ORIENTATION_TRANSPOSE:  degrees = 270; flipH = true; break;
+                    default: break;
+                }
+                if (degrees != 0 || flipH) {
+                    Matrix m = new Matrix();
+                    if (flipH) m.postScale(-1, 1);
+                    if (degrees != 0) m.postRotate(degrees);
+                    Bitmap rotated = Bitmap.createBitmap(bm, 0, 0, bm.getWidth(), bm.getHeight(), m, true);
+                    if (rotated != bm) { bm.recycle(); bm = rotated; }
                 }
                 java.io.ByteArrayOutputStream bos = new java.io.ByteArrayOutputStream();
                 bm.compress(Bitmap.CompressFormat.JPEG, 82, bos);
