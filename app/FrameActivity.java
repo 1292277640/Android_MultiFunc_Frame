@@ -6,6 +6,7 @@ import android.app.NotificationManager;
 import android.app.PendingIntent;
 import android.content.Context;
 import android.content.Intent;
+import android.content.SharedPreferences;
 import android.graphics.Bitmap;
 import android.graphics.BitmapFactory;
 import android.graphics.Matrix;
@@ -71,6 +72,7 @@ public class FrameActivity extends Activity {
     private int mpIndex = -1;          // 当前曲目在列表中的下标
     private String mpName = "";         // 当前曲目文件名（直接存，避免索引反查错位）
     private int mpVolume = 100;        // 0..100
+    private SharedPreferences prefs;   // 音量等设置持久化
     private boolean mpPrepared = false;
     private String[] mpList = new String[0];
     private AudioManager am;
@@ -182,13 +184,18 @@ public class FrameActivity extends Activity {
         web.loadUrl("http://127.0.0.1:" + PORT + "/frame.html");
 
         am = (AudioManager) getSystemService(Context.AUDIO_SERVICE);
+        prefs = getSharedPreferences("frame_settings", Context.MODE_PRIVATE);
+        final int bootVolLogged = prefs.getInt("music_volume", -1);
+        log("VOLUME", "boot saved=" + bootVolLogged);
         stateHandler.postDelayed(statePush, 1000);
         dirHandler.postDelayed(dirPoll, 1500);
         stateHandler.postDelayed(stateSample, 500);
         stateHandler.postDelayed(memWatch, 5000);
-        /* 启动后把系统音乐流音量设为 50%（老任要求，避免太吵） */
+        /* 启动恢复上次音量；-1 表示没存过，首次默认 50%（避免太吵）。
+           之后用户调多少就记住多少，不再每次拉回 50%。 */
+        final int bootVol = prefs.getInt("music_volume", -1);
         mainHandler.postDelayed(new Runnable() {
-            public void run() { setVolume(50); }
+            public void run() { setVolume(bootVol < 0 ? 50 : bootVol); }
         }, 1200);
 
         hideNav.postDelayed(hideNavRun, 500);
@@ -565,6 +572,11 @@ public class FrameActivity extends Activity {
         mainHandler.post(new Runnable() {
             public void run() {
                 mpVolume = Math.max(0, Math.min(100, v));
+                /* 音量落盘：下次启动直接读回，不再强制回 50% */
+                if (prefs != null) {
+                    try { prefs.edit().putInt("music_volume", mpVolume).apply(); }
+                    catch (Throwable t) { }
+                }
                 int max = 15;
                 try {
                     if (am != null) max = am.getStreamMaxVolume(AudioManager.STREAM_MUSIC);
