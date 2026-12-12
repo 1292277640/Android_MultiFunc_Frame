@@ -96,6 +96,14 @@ html,body{width:100%;height:100%;overflow:hidden;background:#0a0e17;font-family:
 #topright{text-align:right}
 #net{font-size:1.4vh;opacity:.45;margin-top:.6vh}
 /* 全屏提示放中间空白区，4 秒后自动淡出 */
+/* ---- 拖放上传：背景→照片，音乐栏→音乐 ---- */
+#dropmask{position:absolute;top:0;left:0;right:0;bottom:0;z-index:25;display:none;pointer-events:none}
+#dropmask .dm{position:absolute;top:46%;left:50%;transform:translate(-50%,-50%);-webkit-transform:translate(-50%,-50%);background:rgba(10,16,28,.93);border:2px dashed rgba(255,214,138,.8);border-radius:1.6vh;padding:2.4vh 4vw;font-size:2.6vh;color:#ffd68a;box-shadow:0 8px 40px rgba(0,0,0,.5);line-height:1.6;white-space:nowrap}
+#dropmask.music .dm{border-color:rgba(127,199,255,.85);color:#7fc7ff}
+#dropmask .dm b{font-weight:600}
+#stage.drop-photos:after,#stage.drop-music:after{content:'';position:absolute;top:0;left:0;right:0;bottom:0;z-index:24;pointer-events:none;border:6px solid rgba(255,214,138,.55)}
+#stage.drop-music:after{border-color:rgba(127,199,255,.6)}
+#music.drop-hi{background:rgba(127,199,255,.16);box-shadow:inset 0 0 0 3px rgba(127,199,255,.7)}
 </style>
 </head>
 <body>
@@ -158,6 +166,7 @@ html,body{width:100%;height:100%;overflow:hidden;background:#0a0e17;font-family:
     </div>
   </div>
   <div id="err"></div>
+  <div id="dropmask"><div class="dm" id="dropmsg"></div></div>
   <div id="tip"></div>
   <div id="updbar">页面已更新 · 点此重载</div>
   <div id="errbar"></div>
@@ -862,6 +871,93 @@ function enterFullscreen(){
     },400);
   }catch(e){}
 }
+/* ---------- 拖放上传：整屏背景→照片，音乐栏→音乐 ---------- */
+function initDrop(){
+  var stage=document.getElementById('stage'), music=document.getElementById('music');
+  var mask=document.getElementById('dropmask'), msg=document.getElementById('dropmsg');
+  if(!stage||!music||!mask)return;
+  var depth=0, curDir='';
+  function hasFiles(e){
+    if(!e.dataTransfer)return false;
+    var t=e.dataTransfer.types;
+    if(!t)return false;
+    for(var i=0;i<t.length;i++)if(t[i]==='Files')return true;
+    return false;
+  }
+  function inMusic(t){
+    var n=t;
+    while(n){if(n===music)return true;n=n.parentNode;}
+    return false;
+  }
+  function mark(dir){
+    curDir=dir;
+    mask.style.display='block';
+    mask.className=dir==='music'?'music':'';
+    msg.innerHTML=dir==='music'
+      ? '松开鼠标 · 上传到 <b>音乐 music</b>'
+      : '松开鼠标 · 上传到 <b>照片 photos</b>';
+    stage.className=dir==='music'?'drop-music':'drop-photos';
+    music.className=dir==='music'?'drop-hi':'';
+  }
+  function unmark(){
+    curDir='';depth=0;
+    mask.style.display='none';
+    stage.className='';music.className='';
+  }
+  stage.addEventListener('dragenter',function(e){
+    if(!hasFiles(e))return;
+    e.preventDefault();
+    depth++;
+    mark(inMusic(e.target)?'music':'photos');
+  },false);
+  stage.addEventListener('dragover',function(e){
+    if(!hasFiles(e))return;
+    e.preventDefault();
+    if(e.dataTransfer)e.dataTransfer.dropEffect='copy';
+    mark(inMusic(e.target)?'music':'photos');
+  },false);
+  stage.addEventListener('dragleave',function(e){
+    if(!hasFiles(e))return;
+    e.preventDefault();
+    depth--;
+    if(depth<=0)unmark();
+  },false);
+  stage.addEventListener('drop',function(e){
+    if(!e.dataTransfer||!e.dataTransfer.files||!e.dataTransfer.files.length)return;
+    e.preventDefault();
+    var dir=inMusic(e.target)?'music':'photos';
+    var files=e.dataTransfer.files;
+    unmark();
+    uploadDrop(files,dir);
+  },false);
+  /* 阻止浏览器把文件当页面打开 */
+  window.addEventListener('dragover',function(e){if(hasFiles(e))e.preventDefault();},false);
+  window.addEventListener('drop',function(e){if(hasFiles(e))e.preventDefault();},false);
+}
+/* 逐个上传：XHR 直接 send(File)，body 为原始字节，Content-Type=octet-stream */
+function uploadDrop(files,dir){
+  var n=files.length, ok=0, fail=0;
+  showTip('正在上传 '+n+' 个文件到 '+(dir==='music'?'音乐':'照片')+'…');
+  for(var i=0;i<n;i++){
+    (function(f){
+      var name=f.name||('upload_'+Date.now()+'_'+i);
+      var x=new XMLHttpRequest();
+      x.open('POST','/api/upload?dir='+dir+'&name='+encodeURIComponent(name),true);
+      x.setRequestHeader('Content-Type','application/octet-stream');
+      x.onreadystatechange=function(){
+        if(x.readyState!==4)return;
+        if(x.status===200)ok++;else fail++;
+        if(ok+fail===n){
+          showTip('上传完成 · 成功 '+ok+(fail?(' · 失败 '+fail):''));
+          if(dir==='photos'&&typeof refreshPhotos==='function')refreshPhotos();
+          if(dir==='music'&&typeof loadMusic==='function')loadMusic();
+        }
+      };
+      try{x.send(f);}catch(e){fail++;}
+    })(files[i]);
+  }
+}
+
 /* 点击右上角标题 → 重载页面（改完 frame.html 拷回平板，点一下就生效，不用重启 App） */
 function showTip(msg){
   var t=document.getElementById('tip');
@@ -978,6 +1074,7 @@ window.onload=function(){
     fetchWeather();
     setInterval(fetchWeather,30*60*1000);
     musicInit();
+    initDrop();
     (function(){var _n=document.getElementById('net'); if(_n)_n.textContent=cache?__t('cacheUpdating'):__t('fetching');})();
   }catch(e){document.getElementById('err').style.display='block';document.getElementById('err').textContent=__t('renderErr')+e.message;}
 };

@@ -770,6 +770,7 @@ public class FrameActivity extends Activity {
         public Response serve(IHTTPSession session) {
             String uri = session.getUri();
             try {
+                if (uri.startsWith("/api/upload")) return uploadResp(session);
                 if (uri.startsWith("/api/photos")) return jsonResp(photoList());
                 if (uri.startsWith("/api/music")) return jsonResp(musicListJson());
                 if (uri.startsWith("/api/frametime")) return jsonResp(String.valueOf(frameTime()));
@@ -795,6 +796,56 @@ public class FrameActivity extends Activity {
 
         private Response jsonResp(String body) {
             return newFixedLengthResponse(Response.Status.OK, "application/json; charset=UTF-8", body);
+        }
+
+        /* 拖放上传：前端 XHR 用 application/octet-stream 直接发原始字节。
+           参数走 query：?dir=photos|music&name=xxx。按 content-length 流式读，
+           不触碰 multipart 那套临时文件逻辑（NanoHTTPD 2.2 的 parseBody 会把
+           body 全读进内存/临时目录，大照片会 OOM）。 */
+        private Response uploadResp(IHTTPSession session) {
+            Map<String, String> p = session.getParms();
+            String dir = p == null ? null : p.get("dir");
+            String rawName = p == null ? null : p.get("name");
+            if (dir == null || rawName == null)
+                return newFixedLengthResponse(Response.Status.BAD_REQUEST, "text/plain", "dir & name required");
+            File targetDir;
+            if ("photos".equals(dir)) targetDir = new File(ROOT + "/photos");
+            else if ("music".equals(dir)) targetDir = new File(MUSIC_DIR);
+            else return newFixedLengthResponse(Response.Status.BAD_REQUEST, "text/plain", "bad dir");
+            /* 只要 basename：去掉路径前缀，拒绝 . / .. 和空名，防目录穿越 */
+            String name = rawName;
+            int slash = name.lastIndexOf('/');
+            if (slash >= 0) name = name.substring(slash + 1);
+            slash = name.lastIndexOf('\\');
+            if (slash >= 0) name = name.substring(slash + 1);
+            if (name.length() == 0 || name.equals(".") || name.equals(".."))
+                return newFixedLengthResponse(Response.Status.BAD_REQUEST, "text/plain", "bad name");
+            try {
+                if (!targetDir.exists()) targetDir.mkdirs();
+                File out = new File(targetDir, name);
+                String lenHeader = session.getHeaders().get("content-length");
+                long len = lenHeader == null ? -1 : Long.parseLong(lenHeader);
+                if (len < 0 || len > 200L * 1024 * 1024)
+                    return newFixedLengthResponse(Response.Status.BAD_REQUEST, "text/plain", "bad length");
+                java.io.OutputStream os = new java.io.FileOutputStream(out);
+                InputStream in = session.getInputStream();
+                byte[] buf = new byte[16384];
+                long remain = len, total = 0;
+                while (remain > 0) {
+                    int want = (int) Math.min(buf.length, remain);
+                    int n = in.read(buf, 0, want);
+                    if (n < 0) break;
+                    os.write(buf, 0, n);
+                    remain -= n;
+                    total += n;
+                }
+                os.close();
+                log("UPLOAD", dir + "/" + name + " " + total + "B");
+                return jsonResp("{\"ok\":true,\"dir\":\"" + dir + "\",\"name\":\"" + escape(name)
+                        + "\",\"size\":" + total + "}");
+            } catch (Throwable t) {
+                return newFixedLengthResponse(Response.Status.INTERNAL_ERROR, "text/plain", String.valueOf(t));
+            }
         }
 
         private Response fileResp(File f, String mime) throws Exception {

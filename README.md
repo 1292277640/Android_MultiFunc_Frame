@@ -85,6 +85,12 @@ The app starts in landscape fullscreen and hides the system bars. Photos and mus
 此电脑 → 平板设备 → 内部存储 → frame → photos / music
 ```
 
+**网页拖放上传（新）** — 平板连上 WiFi 后，在同一局域网的电脑浏览器打开：
+```
+http://<平板IP>:8080/
+```
+把照片直接拖到画面背景区域 → 存进 `photos/`；把音乐拖到右侧音乐栏 → 存进 `music/`。松开鼠标即上传，可一次拖多个文件，中文文件名也支持。上传完画面约 1 秒后自动更新。App 内置 HTTP 服务监听 `0.0.0.0:8080`（不只是本机），无需 MTP 数据线。
+
 用命令行：
 ```bash
 adb push 照片.jpg /sdcard/frame/photos/
