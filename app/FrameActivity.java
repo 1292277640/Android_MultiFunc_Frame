@@ -89,6 +89,123 @@ public class FrameActivity extends Activity {
     private final java.util.Map<String,Integer> musicCounts = new java.util.HashMap<String,Integer>();
     private final java.util.Set<String> musicReady = new java.util.HashSet<String>();
     private int mpErrorCount = 0;
+
+    /* ---------------- FM 收音机（MTK /dev/fm via libfmjni.so） ---------------- */
+    private MediaPlayer fmPlayer;
+    private volatile boolean fmOn = false;
+    private volatile float fmFreq = 100.1f;
+    private static final float FM_MIN = 87.5f, FM_MAX = 108.0f, FM_STEP = 0.1f;
+
+    private void fmLog(String s) { log("FM", s); }
+
+    /* 打开 FM：JNI powerup + tune + 解除静音 + MTK FM 专用 MediaPlayer 出声 */
+    private String fmStart(float freq) {
+        try {
+            if (fmOn) return fmStatusJson();
+            if (!com.mediatek.FMRadio.FMRadioNative.opendev()) {
+                return "{\"ok\":false,\"err\":\"opendev failed\"}";
+            }
+            if (!com.mediatek.FMRadio.FMRadioNative.powerup(freq)) {
+                com.mediatek.FMRadio.FMRadioNative.closedev();
+                return "{\"ok\":false,\"err\":\"powerup failed\"}";
+            }
+            /* 选耳机天线通路（天线焊在耳机 GND 节点）。1=耳机天线 */
+            try { com.mediatek.FMRadio.FMRadioNative.switchAntenna(1); } catch (Throwable t) { }
+            com.mediatek.FMRadio.FMRadioNative.tune(freq);
+            com.mediatek.FMRadio.FMRadioNative.setmute(false);
+            /* MTK 框架内置 FM 音源：MediaPlayer 走 STREAM_FM(10) */
+            fmPlayer = new MediaPlayer();
+            fmPlayer.setDataSource("MEDIATEK://MEDIAPLAYER_PLAYERTYPE_FM");
+            fmPlayer.setAudioStreamType(10);
+            fmPlayer.setVolume(1f, 1f);
+            fmPlayer.prepare();
+            fmPlayer.start();
+            fmOn = true;
+            fmFreq = freq;
+            fmLog("started freq=" + freq);
+        } catch (Throwable t) {
+            fmLog("start fail " + t);
+            fmStop();
+            return "{\"ok\":false,\"err\":\"" + escape(String.valueOf(t)) + "\"}";
+        }
+        return fmStatusJson();
+    }
+
+    /* 关闭 FM：停 MediaPlayer + powerdown + 释放设备 */
+    private String fmStop() {
+        if (fmPlayer != null) {
+            try { fmPlayer.stop(); } catch (Throwable t) { }
+            try { fmPlayer.release(); } catch (Throwable t) { }
+            fmPlayer = null;
+        }
+        try {
+            if (com.mediatek.FMRadio.FMRadioNative.isFMPoweredUp() > 0) {
+                com.mediatek.FMRadio.FMRadioNative.powerdown(0);
+            }
+            com.mediatek.FMRadio.FMRadioNative.closedev();
+        } catch (Throwable t) { fmLog("stop jni " + t); }
+        if (fmOn) fmLog("stopped");
+        fmOn = false;
+        return fmStatusJson();
+    }
+
+    private String fmTune(float freq) {
+        if (!fmOn) return "{\"ok\":false,\"err\":\"not on\"}";
+        if (freq < FM_MIN) freq = FM_MIN;
+        if (freq > FM_MAX) freq = FM_MAX;
+        boolean r = com.mediatek.FMRadio.FMRadioNative.tune(freq);
+        if (r) { fmFreq = freq; com.mediatek.FMRadio.FMRadioNative.setmute(false); }
+        fmLog("tune " + freq + " -> " + r);
+        return fmStatusJson();
+    }
+
+    /* 搜台：dir=1 向上，-1 向下。seek 返回实际频率，0 表示失败/到头 */
+    private String fmSeek(int dir) {
+        if (!fmOn) return "{\"ok\":false,\"err\":\"not on\"}";
+        try {
+            float f = com.mediatek.FMRadio.FMRadioNative.seek(fmFreq, dir > 0);
+            if (f >= FM_MIN && f <= FM_MAX) {
+                fmFreq = f;
+                com.mediatek.FMRadio.FMRadioNative.setmute(false);
+                fmLog("seek -> " + f);
+            }
+        } catch (Throwable t) { fmLog("seek fail " + t); }
+        return fmStatusJson();
+    }
+
+    private String fmStatusJson() {
+        int rssi = -1;
+        try { if (fmOn) rssi = com.mediatek.FMRadio.FMRadioNative.readRssi(); } catch (Throwable t) { }
+        return "{\"on\":" + (fmOn ? "true" : "false")
+             + ",\"freq\":" + Math.round(fmFreq * 10) / 10.0
+             + ",\"rssi\":" + rssi
+             + ",\"min\":" + FM_MIN + ",\"max\":" + FM_MAX + "}";
+    }
+
+    /* HTTP 接口分发：cmd=on|off|tune|seek|status，freq/seek 参数 */
+    private String fmApi(Map<String, String> p) {
+        String cmd = p != null && p.get("cmd") != null ? p.get("cmd") : "status";
+        try {
+            if ("on".equals(cmd)) {
+                float f = 100.1f;
+                if (p.get("freq") != null) f = Float.parseFloat(p.get("freq"));
+                return fmStart(f);
+            } else if ("off".equals(cmd)) {
+                return fmStop();
+            } else if ("tune".equals(cmd)) {
+                float f = fmFreq;
+                if (p.get("freq") != null) f = Float.parseFloat(p.get("freq"));
+                return fmTune(f);
+            } else if ("seek".equals(cmd)) {
+                int d = 1;
+                if (p.get("dir") != null) d = Integer.parseInt(p.get("dir"));
+                return fmSeek(d);
+            }
+        } catch (Throwable t) {
+            return "{\"ok\":false,\"err\":\"" + escape(String.valueOf(t)) + "\"}";
+        }
+        return fmStatusJson();
+    }
     /* 状态快照：MediaPlayer 不是线程安全的，pause/resume 在主线程操作，
        而 JS 线程会直接调 state() —— 跨线程读会拿到错误值（暂停后仍报 playing=true）。
        所以统一由主线程采样写入 volatile 字段，JS 线程只读快照。 */
@@ -181,6 +298,7 @@ public class FrameActivity extends Activity {
         s.setUseWideViewPort(true);
         web.setWebViewClient(new WebViewClient());
         web.addJavascriptInterface(new MusicBridge(), "AndroidMusic");
+        web.addJavascriptInterface(new FmBridge(), "AndroidFM");
         web.loadUrl("http://127.0.0.1:" + PORT + "/frame.html");
 
         am = (AudioManager) getSystemService(Context.AUDIO_SERVICE);
@@ -584,6 +702,11 @@ public class FrameActivity extends Activity {
                     int target = Math.round(max * mpVolume / 100f);
                     if (am != null) {
                         am.setStreamVolume(AudioManager.STREAM_MUSIC, target, 0);
+                        /* FM 走 MTK 私有 STREAM_FM(10)，和音乐共享这个音量控件 */
+                        try {
+                            int fmMax = am.getStreamMaxVolume(10);
+                            if (fmMax > 0) am.setStreamVolume(10, Math.round(fmMax * mpVolume / 100f), 0);
+                        } catch (Throwable tf) { }
                     }
                 } catch (Throwable t) { }
                 if (mp != null) {
@@ -716,9 +839,25 @@ public class FrameActivity extends Activity {
         }
     }
 
+    /* FM 控制 bridge，供前端 tab 直接调（比走 HTTP 快） */
+    private class FmBridge {
+        @JavascriptInterface public String on(String freq) {
+            try { return fmStart(Float.parseFloat(freq)); }
+            catch (Throwable t) { return "{\"ok\":false,\"err\":\"bad freq\"}"; }
+        }
+        @JavascriptInterface public String off() { return fmStop(); }
+        @JavascriptInterface public String tune(String freq) {
+            try { return fmTune(Float.parseFloat(freq)); }
+            catch (Throwable t) { return "{\"ok\":false,\"err\":\"bad freq\"}"; }
+        }
+        @JavascriptInterface public String seek(int dir) { return fmSeek(dir); }
+        @JavascriptInterface public String status() { return fmStatusJson(); }
+    }
+
     @Override
     protected void onDestroy() {
         log("LIFE", "onDestroy mem=" + memInfo());
+        fmStop();
         stateHandler.removeCallbacks(statePush);
         dirHandler.removeCallbacks(dirPoll);
         stateHandler.removeCallbacks(stateSample);
@@ -787,6 +926,7 @@ public class FrameActivity extends Activity {
                 if (uri.startsWith("/api/music")) return jsonResp(musicListJson());
                 if (uri.startsWith("/api/frametime")) return jsonResp(String.valueOf(frameTime()));
                 if (uri.startsWith("/api/weather")) return jsonResp(fetchWeather(session.getParms()));
+                if (uri.startsWith("/api/fm")) return jsonResp(fmApi(session.getParms()));
                 /* 缩略图：轮播专用，阻止 207 张大图把 WebView 撑到 475MB */
                 if (uri.startsWith("/api/thumb")) return thumbResp(session.getParms());
                 if (uri.equals("/")) uri = "/frame.html";

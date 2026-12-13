@@ -62,6 +62,21 @@ html,body{width:100%;height:100%;overflow:hidden;background:#0a0e17;font-family:
 .day .lo{opacity:.55}
 /* ---- 音乐栏（最右侧，竖排列表） ---- */
 #music{flex:1 1 auto;min-height:0;border-top:1px solid rgba(255,255,255,.14);background:rgba(10,16,28,.36);border-left:none;border-right:none;border-bottom:1px solid rgba(255,255,255,.14);-webkit-backdrop-filter:blur(8px);display:flex;flex-direction:column;padding:1.6vh 1.1vw 1.4vh}
+#audiotabs{flex:0 0 auto;display:flex;align-items:center;gap:.5vw;margin-bottom:1vh}
+#audiotabs button{flex:1 1 0;height:3vh;background:rgba(255,255,255,.05);border:1px solid rgba(255,255,255,.12);border-radius:.8vh;color:#fff;font-size:1.6vh;letter-spacing:.1em;padding:0;line-height:1}
+#audiotabs button.on{background:rgba(255,214,138,.22);border-color:rgba(255,214,138,.6);color:#ffd68a}
+#audiotabs button:active{background:rgba(255,255,255,.16)}
+#tabMusic,#tabFm{flex:1 1 auto;min-height:0;display:flex;flex-direction:column}
+#fmfreq{flex:0 0 auto;font-size:5.2vh;font-weight:300;letter-spacing:.04em;color:#ffd68a;text-align:center;line-height:1.1;margin-top:1.5vh}
+#fmband{flex:0 0 auto;text-align:center;font-size:1.5vh;opacity:.5;letter-spacing:.2em;margin-bottom:1vh}
+#fmstatus{flex:0 0 auto;text-align:center;font-size:1.6vh;opacity:.7;margin-bottom:auto}
+#fmctrl{flex:0 0 auto;display:flex;gap:.6vw;justify-content:center;margin-top:1vh}
+#fmctrl button{flex:1 1 0;height:4.4vh;background:rgba(255,255,255,.07);border:1px solid rgba(255,255,255,.13);border-radius:1vh;color:#fff;font-size:2vh;line-height:1;padding:0}
+#fmctrl button:active{background:rgba(255,214,138,.2)}
+#fmctrl #fmpower{background:rgba(255,255,255,.05);font-size:1.6vh;letter-spacing:.1em}
+#fmctrl #fmpower.on{background:rgba(255,214,138,.25);border-color:rgba(255,214,138,.6);color:#ffd68a}
+#fmrssi{flex:0 0 auto;height:.6vh;background:rgba(255,255,255,.1);border-radius:.4vh;margin-top:1vh;overflow:hidden}
+#fmrsllib{height:100%;width:0%;background:linear-gradient(90deg,#e8a94a,#ffd68a);transition:width .4s}
 #mtitle{white-space:nowrap;font-size:13px;font-size:1.8vh;letter-spacing:.16em;opacity:.7;font-weight:400;flex:0 0 auto}
 #mtitle b{color:#ffd68a;font-weight:600}
 #mtitleText{white-space:nowrap}
@@ -139,7 +154,9 @@ html,body{width:100%;height:100%;overflow:hidden;background:#0a0e17;font-family:
           </div>
         </div>
         <div id="music">
-          <div id="mtitle"><span id="mtitleText">音乐</span> <b id="mcount"></b><span id="langbtn" title="Language / 语言">中</span></div>
+          <div id="audiotabs"><button id="tabBtnMusic" class="on">音乐</button><button id="tabBtnFm">FM</button><span id="langbtn" title="Language / 语言">中</span></div>
+          <div id="tabMusic">
+          <div id="mtitle"><span id="mtitleText">音乐</span> <b id="mcount"></b></div>
           <div id="mlist"></div>
           <div id="mbar"><div id="mfill"></div></div>
           <div id="mnow">未播放</div>
@@ -147,6 +164,18 @@ html,body{width:100%;height:100%;overflow:hidden;background:#0a0e17;font-family:
             <button id="mprev" title="上一首"><svg viewBox="0 0 24 24" width="100%" height="100%"><path d="M7 5h2.5v14H7zM19 5v14l-9-7z" fill="#fff"/></svg></button>
             <button id="mplay" title="播放/暂停"><svg viewBox="0 0 24 24" width="100%" height="100%"><path id="mpPlay" d="M7 4l13 8-13 8z" fill="#fff" style="display:none"/><path id="mpPause" d="M7 5h3.5v14H7zM13.5 5H17v14h-3.5z" fill="#fff"/></svg></button>
             <button id="mnext" title="下一首"><svg viewBox="0 0 24 24" width="100%" height="100%"><path d="M14.5 5H17v14h-2.5zM5 5l9 7-9 7z" fill="#fff"/></svg></button>
+          </div>
+          </div><!-- /tabMusic -->
+          <div id="tabFm" style="display:none">
+            <div id="fmfreq">100.1</div>
+            <div id="fmband">MHz</div>
+            <div id="fmstatus">FM 关闭</div>
+            <div id="fmctrl">
+              <button id="fmdown" title="向下搜台">◀</button>
+              <button id="fmpower" title="开/关">FM</button>
+              <button id="fmup" title="向上搜台">▶</button>
+            </div>
+            <div id="fmrssi"><div id="fmrsllib"></div></div>
           </div>
           <div id="mvol">
             <button id="mvdn" title="减小音量">−</button>
@@ -253,7 +282,7 @@ var LANG = 'auto';
    =================================================================== */
 var I18N = {
   zh:{
-    title:'电子画框', music:'音乐', notPlaying:'未播放', prev:'上一首', playpause:'播放/暂停', next:'下一首',
+    title:'电子画框', music:'音乐', tabMusic:'音乐', tabFm:'收音机', fmOff:'FM 关闭', fmOn:'FM 播放中', fmSearch:'搜台中…', notPlaying:'未播放', prev:'上一首', playpause:'播放/暂停', next:'下一首',
     volDown:'减小音量', volUp:'增大音量', chartBase:'24H 温度 / 降水概率', chartFmt:'24H {a}~{b}° · 降水概率',
     updated:'数据 {s}', emptyMusic:'把音乐文件放进<br>/sdcard/frame/music/<br>（电脑：MTP 拖入）<br><br>mp3 m4a mp4 aac ogg<br>wav flac mid amr wma<br>mka opus ape aiff',
     updating:'更新中…', online:'在线 · {s}', offline:'离线 · 缓存数据', timeout:'超时 · 缓存数据', noNet:'网络不可用 · 缓存数据',
@@ -267,7 +296,7 @@ var I18N = {
     week:['周日','周一','周二','周三','周四','周五','周六']
   },
   en:{
-    title:'Photo Frame', music:'Music', notPlaying:'Not playing', prev:'Previous', playpause:'Play / Pause', next:'Next',
+    title:'Photo Frame', music:'Music', tabMusic:'Music', tabFm:'Radio', fmOff:'FM off', fmOn:'FM playing', fmSearch:'Searching…', notPlaying:'Not playing', prev:'Previous', playpause:'Play / Pause', next:'Next',
     volDown:'Volume down', volUp:'Volume up', chartBase:'24H temp / rain chance', chartFmt:'24H {a}~{b}° · rain {s}%',
     updated:'Updated {s}', emptyMusic:'Drop music files into<br>/sdcard/frame/music/<br>(via USB / MTP)<br><br>mp3 m4a mp4 aac ogg<br>wav flac mid amr wma<br>mka opus ape aiff',
     updating:'Updating…', online:'Online · {s}', offline:'Offline · cached', timeout:'Timeout · cached', noNet:'No network · cached',
@@ -281,7 +310,7 @@ var I18N = {
     week:['Sun','Mon','Tue','Wed','Thu','Fri','Sat']
   },
   ja:{
-    title:'フォトフレーム', music:'音楽', notPlaying:'再生なし', prev:'前へ', playpause:'再生 / 一時停止', next:'次へ',
+    title:'フォトフレーム', music:'音楽', tabMusic:'音楽', tabFm:'ラジオ', fmOff:'FM オフ', fmOn:'FM 受信中', fmSearch:'探索中…', notPlaying:'再生なし', prev:'前へ', playpause:'再生 / 一時停止', next:'次へ',
     volDown:'音量 −', volUp:'音量 +', chartBase:'24H 気温 / 降水確率', chartFmt:'24H {a}~{b}° · 降水確率',
     updated:'更新 {s}', emptyMusic:'音楽ファイルを<br>/sdcard/frame/music/ へ<br>（USB / MTP で転送）<br><br>mp3 m4a mp4 aac ogg<br>wav flac mid amr wma<br>mka opus ape aiff',
     updating:'更新中…', online:'オンライン · {s}', offline:'オフライン · キャッシュ', timeout:'タイムアウト · キャッシュ', noNet:'ネットワークなし · キャッシュ',
@@ -295,7 +324,7 @@ var I18N = {
     week:['日','月','火','水','木','金','土']
   },
   ko:{
-    title:'포토 프레임', music:'음악', notPlaying:'재생 중 아님', prev:'이전 곡', playpause:'재생 / 일시정지', next:'다음 곡',
+    title:'포토 프레임', music:'음악', tabMusic:'음악', tabFm:'라디오', fmOff:'FM 꺼짐', fmOn:'FM 수신 중', fmSearch:'검색 중…', notPlaying:'재생 중 아님', prev:'이전 곡', playpause:'재생 / 일시정지', next:'다음 곡',
     volDown:'볼륨 낮추기', volUp:'볼륨 높이기', chartBase:'24H 기온 / 강수확률', chartFmt:'24H {a}~{b}° · 강수확률',
     updated:'업데이트 {s}', emptyMusic:'음악 파일을<br>/sdcard/frame/music/ 에 넣으세요<br>(USB / MTP 전송)<br><br>mp3 m4a mp4 aac ogg<br>wav flac mid amr wma<br>mka opus ape aiff',
     updating:'업데이트 중…', online:'온라인 · {s}', offline:'오프라인 · 캐시', timeout:'시간 초과 · 캐시', noNet:'네트워크 없음 · 캐시',
@@ -328,6 +357,8 @@ function applyLang(){
   var d=I18N[CUR_LANG]||I18N.zh;
   var set=function(id,txt){var e=document.getElementById(id);if(e)e.textContent=txt;};
   set('pagetitle',d.title); set('mtitleText',d.music); set('mnow',mCurName||d.notPlaying);
+  set('tabBtnMusic',d.tabMusic); set('tabBtnFm',d.tabFm);
+  var fst=document.getElementById('fmstatus');if(fst)fst.textContent=fmOn?d.fmOn:d.fmOff;
   set('updbar',d.updateBar); /* 按钮是 SVG，只改 title，不动内容 */
   var bt={mprev:d.prev,mplay:d.playpause,mnext:d.next,mvdn:d.volDown,mvup:d.volUp};
   for(var id in bt){var e=document.getElementById(id);if(e)e.title=bt[id];}
@@ -812,6 +843,80 @@ function musicInit(){
   setInterval(loadMusic,30000);
 }
 
+/* ---- FM 收音机（Java 层 FmBridge） ---- */
+var fmOn=false, fmFreq=100.1, fmBusy=false;
+function fmHasBridge(){return hasBridge()&&typeof AndroidFM!=='undefined';}
+function fmShow(){
+  var f=document.getElementById('fmfreq');if(f)f.textContent=fmFreq.toFixed(1);
+  var st=document.getElementById('fmstatus');
+  if(st)st.textContent=fmOn?__t('fmOn'):(__t('fmOff'));
+  var b=document.getElementById('fmpower');if(b){b.className=fmOn?'on':'';}
+}
+function fmCall(fn,arg,cb){
+  if(!fmHasBridge())return;
+  try{
+    var r=fn.call(AndroidFM,arg===undefined?undefined:arg);
+    var d=JSON.parse(r);
+    if(d&&typeof d.on==='boolean')fmOn=d.on;
+    if(d&&typeof d.freq==='number')fmFreq=d.freq;
+    fmShow();
+    if(cb)cb(d);
+  }catch(e){}
+}
+function fmToggle(){
+  if(fmBusy)return;
+  fmBusy=true;
+  try{
+    if(fmOn){fmCall(AndroidFM.off);}
+    else{
+      /* 切到 FM：自动停音乐（Mutual exclusion on UI switch） */
+      if(hasBridge()){try{AndroidMusic.stop();mPlaying=false;markMusic();}catch(e){}}
+      fmCall(AndroidFM.on,String(fmFreq));
+    }
+  }finally{fmBusy=false;}
+}
+function fmSeek(dir){
+  if(!fmOn)return;
+  var st=document.getElementById('fmstatus');if(st)st.textContent=__t('fmSearch');
+  fmCall(AndroidFM.seek,dir);
+}
+function fmInit(){
+  var bp=document.getElementById('fmpower');
+  if(bp)bp.addEventListener('click',fmToggle,false);
+  var bu=document.getElementById('fmup'),bd=document.getElementById('fmdown');
+  if(bu)bu.addEventListener('click',function(){fmSeek(1);},false);
+  if(bd)bd.addEventListener('click',function(){fmSeek(-1);},false);
+  /* tab 切换：点 FM 停音乐、点音乐停 FM；切回音乐不自动续播 */
+  var bm=document.getElementById('tabBtnMusic'),bf=document.getElementById('tabBtnFm');
+  var tm=document.getElementById('tabMusic'),tf=document.getElementById('tabFm');
+  function selTab(which){
+    var isFm=which==='fm';
+    if(bm)bm.className=isFm?'':'on';
+    if(bf)bf.className=isFm?'on':'';
+    if(tm)tm.style.display=isFm?'none':'flex';
+    if(tf)tf.style.display=isFm?'flex':'none';
+    if(isFm){
+      if(hasBridge()&&mPlaying){try{AndroidMusic.stop();mPlaying=false;markMusic();}catch(e){}}
+    }else{
+      if(fmOn)fmCall(AndroidFM.off);
+    }
+  }
+  if(bm)bm.addEventListener('click',function(){selTab('music');},false);
+  if(bf)bf.addEventListener('click',function(){selTab('fm');},false);
+  fmShow();
+  /* 状态轮询：RSSI 信号条 */
+  setInterval(function(){
+    if(!fmOn||!fmHasBridge())return;
+    try{
+      var d=JSON.parse(AndroidFM.status());
+      if(d&&typeof d.rssi==='number'){
+        var pct=Math.max(0,Math.min(100,Math.round((d.rssi+100)*2)));
+        var bar=document.getElementById('fmrsllib');if(bar)bar.style.width=pct+'%';
+      }
+    }catch(e){}
+  },1000);
+}
+
 /* ---- 天气自更新 ---- */
 /* 走本地 NanoHTTPD 代理：同源、无证书/CORS 问题；Java 层抓 open-meteo 原始 JSON。
    Via 直接打开时退回公网 HTTP（file:// XHR 跨域，open-meteo 有 CORS 头）。 */
@@ -1076,6 +1181,7 @@ window.onload=function(){
     fetchWeather();
     setInterval(fetchWeather,30*60*1000);
     musicInit();
+    fmInit();
     initDrop();
     (function(){var _n=document.getElementById('net'); if(_n)_n.textContent=cache?__t('cacheUpdating'):__t('fetching');})();
   }catch(e){document.getElementById('err').style.display='block';document.getElementById('err').textContent=__t('renderErr')+e.message;}

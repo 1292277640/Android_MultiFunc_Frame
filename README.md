@@ -15,7 +15,8 @@
 
 - 🖼️ **Photo slideshow / 照片轮播** — drop images into `/sdcard/frame/photos/`, auto-detected in ~1s, 15s interval with preloading (no flicker). Photos fit completely and centered (`contain`, no cropping); EXIF orientation is baked into thumbnails so portrait shots display upright.
 - 🎵 **Music player / 音乐播放** — native `MediaPlayer`, supports mp3 / m4a / mp4 / aac / ogg / wav / **flac** / mid / amr / wma / mka / opus / ape / aiff. Click to play, auto-next, and **system-level volume control** (works with Bluetooth speakers). Startup volume is set to 50% to avoid sudden loud music.
-- 🌤️ **Live weather / 实时天气** — open-meteo API via local proxy, 24h temperature/rain chart, 7-day forecast, auto-refresh every 30 min with offline cache.
+- 📻 **FM radio / 收音机** — tab next to Music, driven by MTK `libfmjni.so` + `/dev/fm`. Power on/off, tune 87.5–108 MHz, seek up/down, live signal-strength bar. No headset check required — works with a simple antenna wired to the headset-GND inductor node (software bypasses the wired-headset detection). Music and FM share the same volume slider (both `STREAM_MUSIC` and MTK `STREAM_FM`); switching to the FM tab auto-stops music.
+- 🌤️ **Live weather / 实时天气** — open-meteo API via local proxy, 15-day forecast with temperature trend curve, auto-refresh every 30 min with offline cache.
 - 🕐 **Clock / 时钟** — large centered time with aligned seconds, date and weekday.
 - 🌍 **Multilingual / 多语言** — 中文 / English / 日本語 / 한국어. A dedicated language card above the weather panel lets you pick one directly; the choice is remembered across restarts. System language defaults to Chinese when unknown.
 - 🔥 **Hot reload / 热更新** — edit `frame.html` and push it to the tablet; the page detects the change and offers a one-tap reload. No app restart needed.
