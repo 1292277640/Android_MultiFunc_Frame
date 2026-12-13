@@ -846,6 +846,16 @@ function musicInit(){
 /* ---- FM 收音机（Java 层 FmBridge） ---- */
 var fmOn=false, fmFreq=100.1, fmBusy=false;
 function fmHasBridge(){return hasBridge()&&typeof AndroidFM!=='undefined';}
+/* 与 Java 侧真实状态对齐：后台 Service、curl 直调 API 都可能让 JS 缓存漂移 */
+function fmSync(){
+  if(!fmHasBridge())return fmOn;
+  try{
+    var d=JSON.parse(AndroidFM.status());
+    if(d&&typeof d.on==='boolean')fmOn=d.on;
+    if(d&&typeof d.freq==='number')fmFreq=d.freq;
+  }catch(e){}
+  return fmOn;
+}
 function fmShow(){
   var f=document.getElementById('fmfreq');if(f)f.textContent=fmFreq.toFixed(1);
   var st=document.getElementById('fmstatus');
@@ -867,6 +877,7 @@ function fmToggle(){
   if(fmBusy)return;
   fmBusy=true;
   try{
+    fmSync();
     if(fmOn){fmCall(AndroidFM.off);}
     else{
       /* 切到 FM：自动停音乐（Mutual exclusion on UI switch） */
@@ -898,11 +909,13 @@ function fmInit(){
     if(isFm){
       if(hasBridge()&&mPlaying){try{AndroidMusic.stop();mPlaying=false;markMusic();}catch(e){}}
     }else{
+      fmSync();
       if(fmOn)fmCall(AndroidFM.off);
     }
   }
   if(bm)bm.addEventListener('click',function(){selTab('music');},false);
   if(bf)bf.addEventListener('click',function(){selTab('fm');},false);
+  fmSync();
   fmShow();
   /* 状态轮询：RSSI 信号条 */
   setInterval(function(){
