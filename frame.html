@@ -862,10 +862,10 @@ function fmShow(){
   if(st)st.textContent=fmOn?__t('fmOn'):(__t('fmOff'));
   var b=document.getElementById('fmpower');if(b){b.className=fmOn?'on':'';}
 }
-function fmCall(fn,arg,cb){
+function fmCall(fn,cb){
   if(!fmHasBridge())return;
   try{
-    var r=fn.call(AndroidFM,arg===undefined?undefined:arg);
+    var r=fn();
     var d=JSON.parse(r);
     if(d&&typeof d.on==='boolean')fmOn=d.on;
     if(d&&typeof d.freq==='number')fmFreq=d.freq;
@@ -878,18 +878,18 @@ function fmToggle(){
   fmBusy=true;
   try{
     fmSync();
-    if(fmOn){fmCall(AndroidFM.off);}
+    if(fmOn){fmCall(function(){return AndroidFM.off();});}
     else{
       /* 切到 FM：自动停音乐（Mutual exclusion on UI switch） */
       if(hasBridge()){try{AndroidMusic.stop();mPlaying=false;markMusic();}catch(e){}}
-      fmCall(AndroidFM.on,String(fmFreq));
+      fmCall(function(){return AndroidFM.on(String(fmFreq));});
     }
   }finally{fmBusy=false;}
 }
 function fmSeek(dir){
   if(!fmOn)return;
   var st=document.getElementById('fmstatus');if(st)st.textContent=__t('fmSearch');
-  fmCall(AndroidFM.seek,dir);
+  fmCall(function(){return AndroidFM.seek(dir);});
 }
 function fmInit(){
   var bp=document.getElementById('fmpower');
@@ -910,7 +910,7 @@ function fmInit(){
       if(hasBridge()&&mPlaying){try{AndroidMusic.stop();mPlaying=false;markMusic();}catch(e){}}
     }else{
       fmSync();
-      if(fmOn)fmCall(AndroidFM.off);
+      if(fmOn)fmCall(function(){return AndroidFM.off();});
     }
   }
   if(bm)bm.addEventListener('click',function(){selTab('music');},false);
