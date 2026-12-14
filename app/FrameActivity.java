@@ -1065,8 +1065,11 @@ public class FrameActivity extends Activity {
                 File out = new File(targetDir, name);
                 String lenHeader = session.getHeaders().get("content-length");
                 long len = lenHeader == null ? -1 : Long.parseLong(lenHeader);
-                if (len < 0 || len > 200L * 1024 * 1024)
-                    return newFixedLengthResponse(Response.Status.BAD_REQUEST, "text/plain", "bad length");
+                /* 上限提到 2GB：合辑类 mp3 动辄 200~300MB，原来的 200MB
+                   会把它们拒之门外（400），而网页端只显示"失败"看不到原因。
+                   流式写入不占内存，放宽上限没有 OOM 风险。 */
+                if (len < 0 || len > 2048L * 1024 * 1024)
+                    return newFixedLengthResponse(Response.Status.BAD_REQUEST, "text/plain", "file too large (max 2GB)");
                 java.io.OutputStream os = new java.io.FileOutputStream(out);
                 InputStream in = session.getInputStream();
                 byte[] buf = new byte[16384];
