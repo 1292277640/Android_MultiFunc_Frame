@@ -293,15 +293,29 @@ document.addEventListener('DOMContentLoaded',function(){
 var SEED = {"city":"珠海","updated":"12-12 14:45","temp":22,"code":3,"desc":"","meta":"<span>23° 体感</span><span>79% 湿度</span><span>17km/h 风</span>","hourly":[{"h":"14","t":22,"p":45},{"h":"15","t":22,"p":42},{"h":"16","t":22,"p":33},{"h":"17","t":22,"p":29},{"h":"18","t":22,"p":33},{"h":"19","t":22,"p":41},{"h":"20","t":22,"p":49},{"h":"21","t":21,"p":55},{"h":"22","t":22,"p":60},{"h":"23","t":22,"p":65},{"h":"00","t":22,"p":68},{"h":"01","t":22,"p":70},{"h":"02","t":22,"p":73},{"h":"03","t":22,"p":77},{"h":"04","t":22,"p":82},{"h":"05","t":22,"p":86},{"h":"06","t":22,"p":88},{"h":"07","t":21,"p":88},{"h":"08","t":21,"p":88},{"h":"09","t":22,"p":87},{"h":"10","t":23,"p":86},{"h":"11","t":24,"p":84},{"h":"12","t":23,"p":81},{"h":"13","t":25,"p":78}],"daily":[{"d":"周日","c":80,"h":26,"l":20,"p":88},{"d":"周一","c":3,"h":22,"l":16,"p":2},{"d":"周二","c":3,"h":22,"l":17,"p":16},{"d":"周三","c":53,"h":22,"l":14,"p":56},{"d":"周四","c":3,"h":21,"l":14,"p":27},{"d":"周五","c":51,"h":21,"l":18,"p":29},{"d":"周六","c":80,"h":22,"l":10,"p":58},{"d":"周日","c":2,"h":14,"l":8,"p":30},{"d":"周一","c":2,"h":15,"l":8,"p":8},{"d":"周二","c":3,"h":20,"l":13,"p":7},{"d":"周三","c":3,"h":20,"l":15,"p":10},{"d":"周四","c":3,"h":24,"l":17,"p":6},{"d":"周五","c":2,"h":20,"l":16,"p":4},{"d":"周六","c":51,"h":18,"l":13,"p":2},{"d":"周日","c":3,"h":16,"l":11,"p":6}]};
 /*__SEED_END__*/var BGS = ["bg1_v2.jpg", "bg2_v2.jpg", "bg3_v2.jpg", "bg4_v2.jpg"];
 /* ===================================================================
-   ↓↓↓  配置区：直接改这几行，改完拷回平板，点右上角标题即可重载  ↓↓↓
+   ↓↓↓  配置区：优先读 /sdcard/frame/config.json；文件缺失/损坏则用下方内嵌默认值。
+       改配置只改 config.json 即可，点标题重载生效（HTML 不用动）。 ↓↓↓
    =================================================================== */
-var CITY = '珠海';          // 城市名（显示用）
-var LAT  = 22.271;          // 纬度
-var LON  = 113.576;         // 经度
+/* 同步读本地小配置文件（几百字节，无感）。必须在脚本顶层完成：
+   下面的 API URL 在加载时就拼好了，initLang/applyPX 也在 onload/DOMContentLoaded 里跑，
+   异步读会导致这些初始化拿到默认值。file:// 打开时请求失败，自动走内嵌默认。 */
+var CFG = {};
+try{
+  var _cx=new XMLHttpRequest();
+  _cx.open('GET','/config.json',false);
+  _cx.send();
+  if(_cx.status===200)CFG=JSON.parse(_cx.responseText)||{};
+}catch(e){}
+function cfgNum(k,d){var v=CFG[k];return (typeof v==='number'&&isFinite(v))?v:d;}
+function cfgStr(k,d){var v=CFG[k];return (typeof v==='string')?v:d;}
+
+var CITY = cfgStr('city','珠海');   // 城市名（显示用）；留空或 'auto' = 按当前语言反查坐标
+var LAT  = cfgNum('lat',22.271);    // 纬度
+var LON  = cfgNum('lon',113.576);   // 经度
 
 /* 界面语言：'auto' 跟随系统语言，或强制指定 'zh' / 'en' / 'ja' / 'ko'
    运行时也可点音乐标题右侧的小语言按钮循环切换（选择会记住，优先级低于这里的强制值）。 */
-var LANG = 'auto';
+var LANG = cfgStr('lang','auto');
 
 /* ===================================================================
    多语言字典：想加语言就在这里加一项，并把 LANG 设为对应代码即可。
@@ -408,14 +422,19 @@ var PX = {
   musicW:   205,    // 右侧整列宽度（时钟/天气/音乐/曲线都在这一列）
   chartH:   124     // 24H 曲线卡高度
 };
+/* JSON 里的 px 对象逐项覆盖（只认数字，写错类型自动忽略） */
+if(CFG.px&&typeof CFG.px==='object')for(var _pk in PX)
+  if(typeof CFG.px[_pk]==='number'&&isFinite(CFG.px[_pk]))PX[_pk]=CFG.px[_pk];
 
-var STYLE = {
+var STYLE = (CFG.style&&typeof CFG.style==='object'&&!(CFG.style instanceof Array))
+  ? CFG.style
+  : {
   /* '#wrap':  'padding:2.6vh 3vw 2.4vh 3vw;padding-right:24vw;',
   '#music': 'width:22vw;bottom:0;' */
 };
 
 /* 任意额外 CSS：想加新的样式规则直接写在这里（例：'#time{color:#ff0;}'） */
-var CSS_EXTRA = '';
+var CSS_EXTRA = cfgStr('cssExtra','');
 /* ===================================================================
    ↑↑↑  配置区结束  ↑↑↑
    =================================================================== */
@@ -514,9 +533,34 @@ function refreshAllText(){
   }
   setLangs();
 }
+/* 城市名：配置留空/'auto' 时按当前语言反查坐标，结果内存缓存；失败回退配置值 */
+var DISPLAY_CITY=CITY, CITY_CACHE={};
+function paintCity(){var _l=document.getElementById('loc');if(_l)_l.innerHTML='<b>'+DISPLAY_CITY+'</b>';}
+function resolveCity(){
+  var need=(!CITY||CITY==='auto');
+  if(!need){DISPLAY_CITY=CITY;paintCity();return;}
+  if(location.protocol!=='http:'){DISPLAY_CITY='';paintCity();return;}
+  if(CITY_CACHE[CUR_LANG]){DISPLAY_CITY=CITY_CACHE[CUR_LANG];paintCity();return;}
+  DISPLAY_CITY=(typeof SEED!=='undefined'&&SEED.city)?SEED.city:'';  /* 先显示离线兜底城市，反查回来再覆盖 */
+  paintCity();
+  try{
+    var x=new XMLHttpRequest();
+    x.open('GET','/api/city?lat='+encodeURIComponent(LAT)+'&lon='+encodeURIComponent(LON)+'&lang='+encodeURIComponent(CUR_LANG),true);
+    x.timeout=8000;
+    x.onreadystatechange=function(){
+      if(x.readyState!==4||x.status!==200)return;
+      try{
+        var d=JSON.parse(x.responseText);
+        if(d&&d.city){DISPLAY_CITY=d.city;CITY_CACHE[CUR_LANG]=d.city;paintCity();}
+      }catch(e){}
+    };
+    x.send();
+  }catch(e){}
+}
+
 function render(w){
   WX=w;
-  var _l=document.getElementById('loc'); if(_l)_l.innerHTML='<b>'+CITY+'</b>';
+  paintCity();
   var _u=document.getElementById('upd'); if(_u)_u.textContent=__t('updated',{s:w.updated});
   document.getElementById('nowicon').innerHTML=icon(w.code);
   document.getElementById('nowtemp').innerHTML=Math.round(convT(w.temp))+'<sup>'+unitSym()+'</sup>';
@@ -1035,6 +1079,7 @@ var API=(location.protocol==='http:'?'/api/weather?lat='+LAT+'&lon='+LON:
   '&current=temperature_2m,relative_humidity_2m,apparent_temperature,weather_code,wind_speed_10m,wind_direction_10m'+
   '&hourly=temperature_2m,precipitation_probability,weather_code'+
   '&daily=weather_code,temperature_2m_max,temperature_2m_min,precipitation_probability_max'+
+  '&forecast_hours=24'+
   '&timezone=Asia%2FShanghai&forecast_days=16');
 function parse(d){
   var c=d.current, h=d.hourly, dy=d.daily;
@@ -1273,6 +1318,7 @@ function initLang(){
   if(sys.indexOf('ja')===0)guess='ja';
   else if(sys.indexOf('ko')===0)guess='ko';
   CUR_LANG=forced||(LANG_CODES.indexOf(saved)>=0?saved:guess);
+  resolveCity();
 }
 /* 点语言按钮循环切换并记住选择 */
 (function(){
@@ -1280,6 +1326,7 @@ function initLang(){
     if(!I18N[code])return;
     CUR_LANG=code;
     try{localStorage.setItem('frame_lang',CUR_LANG);}catch(e){}
+    resolveCity();
     applyLang();
   };
   /* 新语言卡：四个按钮直接选 */

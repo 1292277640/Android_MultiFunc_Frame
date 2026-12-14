@@ -17,7 +17,8 @@
 - 📤 **Browser drag-drop upload / 网页拖放上传** — open `http://<tablet-ip>:8080/` on a LAN computer; drop photos onto the background (into the currently selected gallery) or music onto the right panel. No MTP cable, up to 2 GB per file, multi-file and Chinese filenames supported; upload errors are shown on screen.
 - 🎵 **Music player / 音乐播放** — native `MediaPlayer`, supports mp3 / m4a / mp4 / aac / ogg / wav / **flac** / mid / amr / wma / mka / opus / ape / aiff. Click to play, auto-next, and **system-level volume control** (works with Bluetooth speakers). Startup volume is set to 50% to avoid sudden loud music.
 - 📻 **FM radio / 收音机** — tab next to Music, driven by MTK `libfmjni.so` + `/dev/fm`. Power on/off, tune 87.5–108 MHz, seek up/down, live signal-strength bar. No headset check required — works with a simple antenna wired to the headset-GND inductor node (software bypasses the wired-headset detection). Music and FM share the same volume slider (both `STREAM_MUSIC` and MTK `STREAM_FM`); switching to the FM tab auto-stops music.
-- 🌤️ **Live weather / 实时天气** — open-meteo API via local proxy, 15-day forecast with temperature trend curve, auto-refresh every 30 min with offline cache.
+- 🌤️ **Live weather / 实时天气** — open-meteo API via local proxy, 15-day forecast with temperature trend curve, auto-refresh every 30 min with offline cache. City name auto-resolved from coordinates in the current language (open-meteo has no city field).
+- ⚙️ **External config / 独立配置** — all settings in `/sdcard/frame/config.json`, no need to touch `frame.html`; hot-reload by tapping the title.
 - 🕐 **Clock / 时钟** — large centered time with aligned seconds, date and weekday.
 - 🌍 **Multilingual / 多语言** — 中文 / English / 日本語 / 한국어. A dedicated language card above the weather panel lets you pick one directly; the choice is remembered across restarts. System language defaults to Chinese when unknown.
 - 🔥 **Hot reload / 热更新** — edit `frame.html` and push it to the tablet; the page detects the change and offers a one-tap reload. No app restart needed.
@@ -46,6 +47,7 @@ adb install -r android-frame.apk
 ```bash
 adb shell mkdir -p /sdcard/frame/gellarys /sdcard/frame/music
 adb push frame.html /sdcard/frame/frame.html
+adb push config.json /sdcard/frame/config.json   # optional; defaults apply if absent
 adb push bg1.jpg bg2.jpg bg3.jpg bg4.jpg /sdcard/frame/
 ```
 
@@ -73,6 +75,7 @@ The app starts in landscape fullscreen and hides the system bars. Photos and mus
 | 照片 / Photos | `/sdcard/frame/gellarys/<图库名>/` | `.jpg` `.jpeg` `.png` `.webp` `.bmp` |
 | 音乐 / Music | `/sdcard/frame/music/` | `.mp3` `.m4a` `.mp4` `.aac` `.ogg` `.wav` `.flac` `.mid` `.amr` `.wma` `.mka` `.ape` `.aiff` |
 | 页面 / UI | `/sdcard/frame/frame.html` | 主页面，改完直接覆盖即可热更新 |
+| 配置 / Config | `/sdcard/frame/config.json` | 城市/坐标/语言/尺寸等，改完点标题重载 |
 | 壁纸 / Wallpapers | `/sdcard/frame/bg1.jpg` ~ `bg4.jpg` | 没有照片时的默认背景 |
 
 ### 🗂️ 分图库 / Galleries
@@ -117,32 +120,41 @@ adb push 歌曲.flac /sdcard/frame/music/
 
 ## ⚙️ Configuration / 配置
 
-Everything you'd normally edit lives at the **top of `frame.html`** in a clearly marked config block:
+配置放在独立的 **`/sdcard/frame/config.json`**——改配置不用碰 `frame.html`：
 
-```js
-var CITY = '珠海';     // display name
-var LAT  = 22.271;     // latitude
-var LON  = 113.576;    // longitude
-var LANG = 'auto';     // 'auto' | 'zh' | 'en' | 'ja' | 'ko'
-
-var PX = {
-  timeSize: 48, secSize: 18, dateSize: 13,
-  weatherH: 124, musicW: 205, chartH: 124
-};
-var STYLE = {};         // CSS overrides, e.g. { '#time': 'color:#ff0;' }
-var CSS_EXTRA = '';     // any extra CSS rules
+```json
+{
+  "city": "",
+  "lat": 22.271,
+  "lon": 113.576,
+  "lang": "auto",
+  "px": {
+    "timeSize": 48, "secSize": 18, "dateSize": 13,
+    "weatherW": 205, "weatherH": 124, "musicW": 205, "chartH": 124
+  },
+  "style": {},
+  "cssExtra": ""
+}
 ```
 
-After editing, verify and push:
+| 字段 / Field | 说明 |
+|---|---|
+| `city` | 显示的城市名。**留空 `""` 或 `"auto"` = 自动按 `lat/lon` 反查城市名**，并跟随界面语言（zh→珠海市 / en→Zhuhai / ja→珠海市 / ko→주하이시）。填了具体名字则固定显示。 |
+| `lat` / `lon` | 天气坐标。open-meteo 数据里没有城市名字段，所以城市名靠这两个值反查。 |
+| `lang` | `'auto'` 跟随系统，或强制 `'zh'` / `'en'` / `'ja'` / `'ko'`。 |
+| `px` | 像素尺寸（CSS px，按视口换算成 vh/vw）。只写要改的项即可，未写的用内置默认。 |
+| `style` | CSS 选择器 → 样式片段，如 `{ "#time": "color:#ff0;" }`。 |
+| `cssExtra` | 任意额外 CSS 规则字符串。 |
+
+改完推回平板、点右上角标题重载即可，**不用重装 App**：
 
 ```bash
-python3 scripts/check_frame.py          # must print ✅
-adb push frame.html /sdcard/frame/frame.html
+adb push config.json /sdcard/frame/config.json
 ```
 
-A yellow bar appears on the tablet within 4 seconds — tap it to reload. **No app restart required.**
+`config.json` 缺失或损坏时，页面自动用 `frame.html` 里内嵌的同名默认值兜底，不会白屏。
 
-Language can also be forced per-session via URL: `http://127.0.0.1:8080/frame.html?lang=ja`
+天气小时数据只取未来 24 条（`forecast_hours=24`，画框只画 24H 曲线），15 天预报不受影响——响应体从 ~12KB 降到 ~2KB。语言还可以用 URL 临时覆盖：`http://127.0.0.1:8080/frame.html?lang=ja`。
 
 ## 🛠️ Build from source / 从源码构建
 
@@ -158,7 +170,8 @@ You need: JDK (javac), Android 4.4.2 `android.jar`, build-tools (`aapt`, `dx`, `
 ## 📂 Project structure / 目录结构
 
 ```
-frame.html              # the only file you normally edit (UI + config + i18n)
+config.json             # all settings (city/lat/lon/lang/px/style/cssExtra)
+frame.html              # UI + i18n (config lives in config.json now)
 app/
   FrameActivity.java    # WebView host, MediaPlayer engine, local HTTP server, dir polling
   AndroidManifest.xml

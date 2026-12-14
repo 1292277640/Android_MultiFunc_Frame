@@ -42,6 +42,8 @@ public class FrameActivity extends Activity {
     private static final int PORT = 8080;
     private static final String ROOT = "/sdcard/frame";
     private static final String MUSIC_DIR = ROOT + "/music";
+    /* 城市名反查缓存：key = "lat,lon,lang"，避免每次切语言都打外网 */
+    private final java.util.Map<String,String> cityCache = new java.util.HashMap<String,String>();
 
     /* ---------------- 持久化日志（整晚运行后 logcat 会被冲掉，这里是铁证） ----------------
        写到 /sdcard/frame/frame.log，每次启动追加一段，超过 256KB 自动截断保尾。 */
@@ -1002,6 +1004,7 @@ public class FrameActivity extends Activity {
                 if (uri.startsWith("/api/music")) return jsonResp(musicListJson());
                 if (uri.startsWith("/api/frametime")) return jsonResp(String.valueOf(frameTime()));
                 if (uri.startsWith("/api/weather")) return jsonResp(fetchWeather(session.getParms()));
+                if (uri.startsWith("/api/city")) return jsonResp(fetchCity(session.getParms()));
                 if (uri.startsWith("/api/fm")) return jsonResp(fmApi(session.getParms()));
                 /* 缩略图：轮播专用，阻止 207 张大图把 WebView 撑到 475MB */
                 if (uri.startsWith("/api/thumb")) return thumbResp(session.getParms());
@@ -1178,6 +1181,7 @@ public class FrameActivity extends Activity {
             if (u.endsWith(".bmp")) return "image/bmp";
             if (u.endsWith(".css")) return "text/css; charset=UTF-8";
             if (u.endsWith(".js")) return "application/javascript; charset=UTF-8";
+            if (u.endsWith(".json")) return "application/json; charset=UTF-8";
             return "application/octet-stream";
         }
 
@@ -1261,6 +1265,10 @@ public class FrameActivity extends Activity {
                 + "&current=temperature_2m,relative_humidity_2m,apparent_temperature,weather_code,wind_speed_10m,wind_direction_10m"
                 + "&hourly=temperature_2m,precipitation_probability,weather_code"
                 + "&daily=weather_code,temperature_2m_max,temperature_2m_min,precipitation_probability_max"
+                /* 小时数据只要未来 24 条（画框只画 24H 曲线）。不限制的话 API 按整天返回，
+                   16 天 = 384 条，响应从 ~2KB 膨胀到 ~12KB。daily 15 天不受影响。
+                   forecast_hours=未来 N 小时；past_hours 是回溯过去，这里不需要。 */
+                + "&forecast_hours=24"
                 + "&timezone=Asia%2FShanghai&forecast_days=16";
             HttpURLConnection conn = null;
             try {
@@ -1280,6 +1288,112 @@ public class FrameActivity extends Activity {
             } finally {
                 if (conn != null) conn.disconnect();
             }
+        }
+
+        /* 坐标 → 城市名，走 BigDataCloud 免费反向地理编码（无需 key，原生 zh/en/ja/ko）。
+           天气接口 open-meteo 不返回城市名，所以单独走这个；失败回空串由前端兜底。 */
+        private String fetchCity(Map<String, String> parms) {
+            String lat = parms != null && parms.get("lat") != null ? parms.get("lat") : "22.271";
+            String lon = parms != null && parms.get("lon") != null ? parms.get("lon") : "113.576";
+            String lang = parms != null && parms.get("lang") != null ? parms.get("lang") : "zh";
+            if (!("zh".equals(lang) || "en".equals(lang) || "ja".equals(lang) || "ko".equals(lang)))
+                lang = "zh";
+            String key = lat + "," + lon + "," + lang;
+            synchronized (cityCache) {
+                String cached = cityCache.get(key);
+                if (cached != null) return "{\"city\":\"" + escape(cached) + "\"}";
+            }
+            String url = "https://api.bigdatacloud.net/data/reverse-geocode-client?latitude=" + lat
+                    + "&longitude=" + lon + "&localityLanguage=" + lang;
+            HttpURLConnection conn = null;
+            try {
+                conn = (HttpURLConnection) new URL(url).openConnection();
+                conn.setConnectTimeout(10000);
+                conn.setReadTimeout(10000);
+                conn.setRequestMethod("GET");
+                /* Android 4.4 的 HttpsURLConnection 默认只开 TLS 1.0，
+                   BigDataCloud(Cloudflare) 要求 1.2 → 握手直接失败。强制启用 1.2。 */
+                if (conn instanceof javax.net.ssl.HttpsURLConnection) {
+                    ((javax.net.ssl.HttpsURLConnection) conn).setSSLSocketFactory(tls12Factory());
+                }
+                InputStream in = conn.getInputStream();
+                ByteArrayOutputStream out = new ByteArrayOutputStream();
+                byte[] buf = new byte[8192];
+                int n;
+                while ((n = in.read(buf)) > 0) out.write(buf, 0, n);
+                in.close();
+                String json = out.toString("UTF-8");
+                /* 取 city 字段；没有就退回 locality / principalSubdivision */
+                String city = jsonString(json, "city");
+                if (city == null || city.length() == 0) city = jsonString(json, "locality");
+                if (city == null || city.length() == 0) city = jsonString(json, "principalSubdivision");
+                if (city != null && city.length() > 0) {
+                    synchronized (cityCache) { cityCache.put(key, city); }
+                    return "{\"city\":\"" + escape(city) + "\"}";
+                }
+                return "{\"city\":\"\"}";
+            } catch (Throwable t) {
+                return "{\"city\":\"\",\"error\":\"" + escape(String.valueOf(t)) + "\"}";
+            } finally {
+                if (conn != null) conn.disconnect();
+            }
+        }
+
+        /* Android 4.4 默认 TLS 1.0，很多现代 HTTPS 站点（Cloudflare 等）已禁用。
+           包装系统 SSLSocketFactory，在每个 socket 上显式启用 TLSv1.2。 */
+        private javax.net.ssl.SSLSocketFactory tls12Factory() throws Exception {
+            javax.net.ssl.SSLContext ctx = javax.net.ssl.SSLContext.getInstance("TLS");
+            /* 这台 4.4 平板 CA 库太旧，Cloudflare 新证书找不到信任锚点。
+               城市名是公开地理信息、非敏感，仅这条连接放行所有证书。 */
+            javax.net.ssl.TrustManager[] trustAll = new javax.net.ssl.TrustManager[]{
+                new javax.net.ssl.X509TrustManager() {
+                    public void checkClientTrusted(java.security.cert.X509Certificate[] c, String a){}
+                    public void checkServerTrusted(java.security.cert.X509Certificate[] c, String a){}
+                    public java.security.cert.X509Certificate[] getAcceptedIssuers(){
+                        return new java.security.cert.X509Certificate[0];
+                    }
+                }
+            };
+            ctx.init(null, trustAll, new java.security.SecureRandom());
+            final javax.net.ssl.SSLSocketFactory base = ctx.getSocketFactory();
+            return new javax.net.ssl.SSLSocketFactory() {
+                private java.net.Socket enable(java.net.Socket s) {
+                    if (s instanceof javax.net.ssl.SSLSocket)
+                        ((javax.net.ssl.SSLSocket) s).setEnabledProtocols(new String[]{"TLSv1.2"});
+                    return s;
+                }
+                public String[] getDefaultCipherSuites(){return base.getDefaultCipherSuites();}
+                public String[] getSupportedCipherSuites(){return base.getSupportedCipherSuites();}
+                public java.net.Socket createSocket(java.net.Socket s,String h,int p,boolean autoClose)throws java.io.IOException{return enable(base.createSocket(s,h,p,autoClose));}
+                public java.net.Socket createSocket(String h,int p)throws java.io.IOException{return enable(base.createSocket(h,p));}
+                public java.net.Socket createSocket(String h,int p,java.net.InetAddress l,int lp)throws java.io.IOException{return enable(base.createSocket(h,p,l,lp));}
+                public java.net.Socket createSocket(java.net.InetAddress h,int p)throws java.io.IOException{return enable(base.createSocket(h,p));}
+                public java.net.Socket createSocket(java.net.InetAddress h,int p,java.net.InetAddress l,int lp)throws java.io.IOException{return enable(base.createSocket(h,p,l,lp));}
+            };
+        }
+
+        /* 从 JSON 里取一个字符串字段（够用即可，不引第三方库）。处理转义引号。 */
+        private String jsonString(String json, String field) {
+            if (json == null) return null;
+            String needle = "\"" + field + "\"";
+            int i = json.indexOf(needle);
+            if (i < 0) return null;
+            int colon = json.indexOf(':', i + needle.length());
+            if (colon < 0) return null;
+            int q = json.indexOf('"', colon + 1);
+            if (q < 0) return null;
+            StringBuilder sb = new StringBuilder();
+            for (int j = q + 1; j < json.length(); j++) {
+                char c = json.charAt(j);
+                if (c == '"') break;
+                if (c == '\\' && j + 1 < json.length()) {
+                    j++;
+                    c = json.charAt(j);
+                    if (c == 'n') c = '\n'; else if (c == 'r') c = '\r'; else if (c == 't') c = '\t';
+                }
+                sb.append(c);
+            }
+            return sb.toString();
         }
 
         private String escape(String s) {

@@ -1,0 +1,17 @@
+{
+  "city": "",
+  "lat": 22.271,
+  "lon": 113.576,
+  "lang": "auto",
+  "px": {
+    "timeSize": 48,
+    "secSize": 18,
+    "dateSize": 13,
+    "weatherW": 205,
+    "weatherH": 124,
+    "musicW": 205,
+    "chartH": 124
+  },
+  "style": {},
+  "cssExtra": ""
+}
