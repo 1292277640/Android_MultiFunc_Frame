@@ -47,7 +47,8 @@ html,body{width:100%;height:100%;overflow:hidden;background:#0a0e17;font-family:
 #nowleft{width:64px;flex:0 0 auto;display:flex;flex-direction:column;align-items:center}
 #nowicon{width:44px;height:44px;flex:0 0 auto}
 #nowtxt{min-width:0;white-space:nowrap;margin-left:auto;text-align:right}
-#loc{font-size:12px;opacity:.72;letter-spacing:.06em;margin-bottom:2px}
+/* 城市名：过长时省略，不撑破天气卡（温度上方单行） */
+#loc{font-size:12px;opacity:.72;letter-spacing:.06em;margin-bottom:2px;max-width:110px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 #loc b{font-weight:600}
 #nowtemp{font-size:34px;font-weight:200;line-height:1;font-variant-numeric:tabular-nums}
 #nowtemp sup{font-size:14px;opacity:.75;vertical-align:top}
@@ -93,14 +94,12 @@ html,body{width:100%;height:100%;overflow:hidden;background:#0a0e17;font-family:
 #mtitleText{white-space:nowrap}
 #langbtn{display:none}
 #langcard{flex:0 0 auto;width:100%;margin-top:6px;padding:7px 8px 8px;box-sizing:border-box;border-radius:0;border:none;border-top:1px solid rgba(255,255,255,.14)}
-.lang-title{font-size:10px;opacity:.62;letter-spacing:.08em;margin-bottom:5px}
 .lang-opts{display:flex;gap:5px}
 .lang-opt{flex:1;text-align:center;font-size:11px;line-height:1.5;padding:3px 0;cursor:pointer;border:1px solid rgba(255,255,255,.2);border-radius:5px;opacity:.7;white-space:nowrap}
 .lang-opt.on{background:#ffd68a;color:#0a0e17;border-color:#ffd68a;opacity:1;font-weight:600}
 .lang-opt:active{opacity:1}
 /* 摄氏/华氏单位卡（跟语言卡同风格） */
 #unitcard{flex:0 0 auto;width:100%;margin-top:6px;padding:7px 8px 8px;box-sizing:border-box;border-radius:0;border:none;border-top:1px solid rgba(255,255,255,.14)}
-.unit-title{font-size:10px;opacity:.62;letter-spacing:.08em;margin-bottom:5px}
 .unit-opts{display:flex;gap:5px}
 .unit-opt{flex:1;text-align:center;font-size:12px;line-height:1.5;padding:3px 0;cursor:pointer;border:1px solid rgba(255,255,255,.2);border-radius:5px;opacity:.7;white-space:nowrap}
 .unit-opt.on{background:#ffd68a;color:#0a0e17;border-color:#ffd68a;opacity:1;font-weight:600}
@@ -154,14 +153,12 @@ html,body{width:100%;height:100%;overflow:hidden;background:#0a0e17;font-family:
           <div id="date"></div>
         </div>
         <div id="unitcard" class="panel">
-          <div class="unit-title" id="unitTitle">温度单位</div>
           <div class="unit-opts">
             <span class="unit-opt on" data-unit="c">℃</span>
             <span class="unit-opt" data-unit="f">℉</span>
           </div>
         </div>
         <div id="langcard" class="panel">
-          <div class="lang-title" id="langTitle">语言 / Language</div>
           <div class="lang-opts">
             <span class="lang-opt" data-lang="zh">中文</span>
             <span class="lang-opt" data-lang="en">EN</span>
@@ -395,12 +392,12 @@ function setLangs(){var p=['zh','en','ja','ko'];if(p.indexOf(CUR_LANG)<0)return;
   var opts=document.querySelectorAll('#langcard .lang-opt');
   for(var i=0;i<opts.length;i++){var o=opts[i];
     if(o.getAttribute('data-lang')===CUR_LANG)o.className='lang-opt on';else o.className='lang-opt';}
-  var t=document.getElementById('langTitle');if(t)t.textContent=__t('langTitle');}
+}
 function applyLang(){
   var d=I18N[CUR_LANG]||I18N.zh;
   var set=function(id,txt){var e=document.getElementById(id);if(e)e.textContent=txt;};
   set('pagetitle',d.title); set('mtitleText',d.music); set('mnow',mCurName||d.notPlaying);
-  set('tabBtnMusic',d.tabMusic); set('tabBtnFm',d.tabFm); set('unitTitle',d.unitTitle||'温度单位');
+  set('tabBtnMusic',d.tabMusic); set('tabBtnFm',d.tabFm);
   set('gallabel',d.galleryLabel||'图库');
   var fst=document.getElementById('fmstatus');if(fst)fst.textContent=fmOn?d.fmOn:d.fmOff;
   set('updbar',d.updateBar); /* 按钮是 SVG，只改 title，不动内容 */
