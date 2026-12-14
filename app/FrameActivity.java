@@ -84,6 +84,9 @@ public class FrameActivity extends Activity {
     private final java.util.Map<String,Integer> photoSeen = new java.util.HashMap<String,Integer>();
     private final java.util.Map<String,Integer> photoCounts = new java.util.HashMap<String,Integer>();
     private final java.util.Set<String> photoReady = new java.util.HashSet<String>();
+    /* 照片按"相对 gellarys/ 的路径"跟踪（含子目录），mtime 单独一套 map，
+       避免和音乐文件名串味；不同图库里的同名文件也不会互相覆盖。 */
+    private final java.util.Map<String,Integer> photoMtSeen = new java.util.HashMap<String,Integer>();
     private final java.util.Map<String,Integer> musicSeen = new java.util.HashMap<String,Integer>();
     private final java.util.Map<String,Integer> mtSeen = new java.util.HashMap<String,Integer>();
     private final java.util.Map<String,Integer> musicCounts = new java.util.HashMap<String,Integer>();
@@ -242,7 +245,7 @@ public class FrameActivity extends Activity {
     private final Runnable memWatch = new Runnable() {
         public void run() {
             log("TICK", "mem=" + memInfo() + " playing=" + snapPlaying
-                    + " photoDir=" + new File(ROOT, "photos").list().length + " music=" + musicReady.size()
+                    + " photoDir=" + new File(ROOT, "gellarys").list().length + " music=" + musicReady.size()
                     + " uptimeS=" + (android.os.SystemClock.elapsedRealtime() / 1000L));
             stateHandler.postDelayed(this, 5 * 60 * 1000L);
         }
@@ -525,11 +528,12 @@ public class FrameActivity extends Activity {
     private void scanDirOnce() {
         updatePhotoStability();
         updateMusicStability();
-        String[] photos = listPhotoNames();
-        String sig = joinSig(photos);
-        if (!sig.equals(lastPhotoSig)) {
-            lastPhotoSig = sig;
-            pushList("onPhotosChanged", photoList());
+        /* 照片签名用整个图库映射（含图库列表 + 每个图库的文件），
+           这样新建子文件夹、拖入子文件夹的照片都能被感知。 */
+        String pmap = galleryMapJson();
+        if (!pmap.equals(lastPhotoSig)) {
+            lastPhotoSig = pmap;
+            pushList("onPhotosChanged", pmap);
         }
         String[] musics = scanMusicReady();
         String msig = joinSig(musics);
@@ -542,6 +546,7 @@ public class FrameActivity extends Activity {
     /* 判断文件是否复制完成：连续两次扫描大小一致且 >0
        返回 true 表示本次认定已就绪（刚稳定的那次会同时加入 ready 集合）。 */
     private boolean checkStable(java.util.Map<String,Integer> seen,
+                                java.util.Map<String,Integer> mtMap,
                                 java.util.Map<String,Integer> counts,
                                 java.util.Set<String> ready,
                                 String name, long size, long mtime) {
@@ -550,12 +555,14 @@ public class FrameActivity extends Activity {
         if (size <= 0) {
             ready.remove(name);
             counts.remove(name);
+            mtMap.remove(name);
             return false;
         }
         /* 用 size + mtime 双重判据：MTP 写入时 mtime 会同步更新，
-           两者都连续 3 次不变才认定复制完成。 */
-        Integer prevMt = mtSeen.get(name);
-        mtSeen.put(name, (int) mtime);
+           两者都连续 3 次不变才认定复制完成。
+           mtMap 由调用方传入（照片/音乐各一套），避免文件名相同时串味。 */
+        Integer prevMt = mtMap.get(name);
+        mtMap.put(name, (int) mtime);
         boolean sameSize = (prev != null && prev.intValue() == (int) size);
         boolean sameTime = (prevMt != null && prevMt.intValue() == (int) mtime);
         if (sameSize && sameTime) {
@@ -592,44 +599,118 @@ public class FrameActivity extends Activity {
         });
     }
 
-    /* 照片文件名（相对 photos/ 前缀） */
-    /* 更新照片文件稳定性状态（只应在目录扫描时调用） */
+    /* ---------------- 多图库照片扫描 ----------------
+       目录约定：/sdcard/frame/gellarys/ 下
+         · 直接放的图片 → "全部照片"图库（key = ""）
+         · 每个一级子目录 → 一个独立图库（key = 目录名，如 "旅行"）
+       稳定性跟踪的 key 用"相对 gellarys/ 的路径"（如 "旅行/IMG_001.jpg"），
+       这样不同图库里同名文件不会互相覆盖。 */
+
+    private static boolean isImageName(String lower) {
+        return lower.endsWith(".jpg") || lower.endsWith(".jpeg") || lower.endsWith(".png")
+            || lower.endsWith(".webp") || lower.endsWith(".bmp");
+    }
+
+    /* 更新照片文件稳定性状态（只应在目录扫描时调用）。
+       递归扫一级子目录，key = 相对 gellarys/ 的路径。 */
     private void updatePhotoStability() {
-        File dir = new File(ROOT + "/photos");
-        File[] files = dir.listFiles();
+        File dir = new File(ROOT + "/gellarys");
         java.util.Set<String> alive = new java.util.HashSet<String>();
-        if (files != null) {
-            for (File f : files) {
-                if (!f.isFile()) continue;
-                String low = f.getName().toLowerCase();
-                if (!(low.endsWith(".jpg") || low.endsWith(".jpeg") || low.endsWith(".png")
-                        || low.endsWith(".webp") || low.endsWith(".bmp"))) continue;
-                alive.add(f.getName());
-                checkStable(photoSeen, photoCounts, photoReady, f.getName(), f.length(), f.lastModified());
-            }
+        collectPhotoRel(dir, "", alive, 0);
+        for (String rel : alive) {
+            File f = new File(dir, rel);
+            checkStable(photoSeen, photoMtSeen, photoCounts, photoReady,
+                    rel, f.length(), f.lastModified());
         }
         photoReady.retainAll(alive);
         photoSeen.keySet().retainAll(alive);
         photoCounts.keySet().retainAll(alive);
+        photoMtSeen.keySet().retainAll(alive);
     }
 
-    /* 取"已确认复制完成"的照片（不改稳定性状态） */
-    private String[] listPhotoNames() {
-        List<String> names = new ArrayList<String>();
-        File dir = new File(ROOT + "/photos");
+    /* 递归收集图片文件的相对路径。depth=0 是 gellarys 根，depth>=1 进图库子目录。
+       最多下探 2 层，防止误把嵌套目录也当图库（约定一级子目录即图库）。 */
+    private void collectPhotoRel(File dir, String prefix, java.util.Set<String> out, int depth) {
         File[] files = dir.listFiles();
-        if (files != null) {
-            for (File f : files) {
-                if (!f.isFile()) continue;
-                String low = f.getName().toLowerCase();
-                if (!(low.endsWith(".jpg") || low.endsWith(".jpeg") || low.endsWith(".png")
-                        || low.endsWith(".webp") || low.endsWith(".bmp"))) continue;
-                if (!photoReady.contains(f.getName())) continue;
-                names.add(f.getName());
+        if (files == null) return;
+        for (File f : files) {
+            if (f.isDirectory()) {
+                if (f.getName().startsWith(".")) continue;   // 隐藏目录跳过
+                if (depth >= 1) continue;                     // 只认一级子目录为图库
+                collectPhotoRel(f, prefix + f.getName() + "/", out, depth + 1);
+            } else if (f.isFile()) {
+                if (isImageName(f.getName().toLowerCase())) out.add(prefix + f.getName());
             }
+        }
+    }
+
+    /* 取"已确认复制完成"的照片相对路径（不改稳定性状态），字典序 */
+    private String[] listPhotoRel() {
+        List<String> names = new ArrayList<String>();
+        for (String rel : photoReady) {
+            if (new File(ROOT + "/gellarys", rel).isFile()) names.add(rel);
         }
         Collections.sort(names);
         return names.toArray(new String[0]);
+    }
+
+    /* 图库映射 JSON：{"order":["","旅行",...],"data":{"":[...],"旅行":[...]}}
+       order 保证图库顺序稳定（"" = 根目录全部照片，排最前，其余按目录名字典序）。
+       data[k] 里是带 "gellarys/" 前缀的 URL 路径，前端直接喂给轮播/缩略图。 */
+    private String galleryMapJson() {
+        String[] rels = listPhotoRel();
+        /* 先收集所有图库 key：根目录（若有平铺照片）+ 所有一级子目录 */
+        java.util.Set<String> keys = new java.util.TreeSet<String>();
+        File dir = new File(ROOT + "/gellarys");
+        File[] subs = dir.listFiles();
+        if (subs != null) {
+            for (File f : subs) {
+                if (f.isDirectory() && !f.getName().startsWith(".")) keys.add(f.getName());
+            }
+        }
+        for (String rel : rels) {
+            int slash = rel.indexOf('/');
+            if (slash > 0) keys.add(rel.substring(0, slash));
+        }
+        /* 每个图库的文件列表 */
+        java.util.Map<String, List<String>> data = new java.util.LinkedHashMap<String, List<String>>();
+        for (String k : keys) data.put(k, new ArrayList<String>());
+        for (int i = 0; i < rels.length; i++) {
+            String rel = rels[i];
+            int slash = rel.indexOf('/');
+            String key = slash > 0 ? rel.substring(0, slash) : "";
+            List<String> l = data.get(key);
+            if (l == null) { l = new ArrayList<String>(); data.put(key, l); }
+            l.add("gellarys/" + rel);
+        }
+        StringBuilder sb = new StringBuilder("{\"order\":[");
+        boolean first = true;
+        /* "" 排最前（全部照片），其余照 keys 的字典序 */
+        if (data.containsKey("")) { sb.append("\"\""); first = false; }
+        for (String k : keys) {
+            if (k.length() == 0) continue;
+            if (!first) sb.append(',');
+            sb.append('"').append(escape(k)).append('"'); first = false;
+        }
+        sb.append("],\"data\":{");
+        first = true;
+        if (data.containsKey("")) { appendGalleryEntry(sb, "", data.get("")); first = false; }
+        for (String k : keys) {
+            if (k.length() == 0) continue;
+            if (!first) sb.append(',');
+            appendGalleryEntry(sb, k, data.get(k)); first = false;
+        }
+        sb.append("}}");
+        return sb.toString();
+    }
+
+    private void appendGalleryEntry(StringBuilder sb, String key, List<String> photos) {
+        sb.append('"').append(escape(key)).append("\":[");
+        for (int i = 0; i < photos.size(); i++) {
+            if (i > 0) sb.append(',');
+            sb.append('"').append(escape(photos.get(i))).append('"');
+        }
+        sb.append(']');
     }
 
     /* 更新音乐文件稳定性状态（只应在目录扫描时调用，会改 seen/ready） */
@@ -640,7 +721,7 @@ public class FrameActivity extends Activity {
             File f = new File(MUSIC_DIR, all[i]);
             if (!f.isFile()) continue;
             alive.add(all[i]);
-            checkStable(musicSeen, musicCounts, musicReady, all[i], f.length(), f.lastModified());
+            checkStable(musicSeen, mtSeen, musicCounts, musicReady, all[i], f.length(), f.lastModified());
         }
         musicReady.retainAll(alive);
         musicSeen.keySet().retainAll(alive);
@@ -662,14 +743,8 @@ public class FrameActivity extends Activity {
     }
 
     private String photoList() {
-        String[] arr = listPhotoNames();
-        StringBuilder sb = new StringBuilder("[");
-        for (int i = 0; i < arr.length; i++) {
-            if (i > 0) sb.append(',');
-            sb.append('"').append("photos/").append(escape(arr[i])).append('"');
-        }
-        sb.append(']');
-        return sb.toString();
+        /* 统一走图库映射：HTTP /api/photos 与 Java 推送用同一份数据。 */
+        return galleryMapJson();
     }
 
     private String musicJson(String[] arr) {
@@ -922,7 +997,8 @@ public class FrameActivity extends Activity {
             String uri = session.getUri();
             try {
                 if (uri.startsWith("/api/upload")) return uploadResp(session);
-                if (uri.startsWith("/api/photos")) return jsonResp(photoList());
+                if (uri.startsWith("/api/photos") || uri.startsWith("/api/gallery"))
+                    return jsonResp(photoList());
                 if (uri.startsWith("/api/music")) return jsonResp(musicListJson());
                 if (uri.startsWith("/api/frametime")) return jsonResp(String.valueOf(frameTime()));
                 if (uri.startsWith("/api/weather")) return jsonResp(fetchWeather(session.getParms()));
@@ -930,8 +1006,9 @@ public class FrameActivity extends Activity {
                 /* 缩略图：轮播专用，阻止 207 张大图把 WebView 撑到 475MB */
                 if (uri.startsWith("/api/thumb")) return thumbResp(session.getParms());
                 if (uri.equals("/")) uri = "/frame.html";
-                // /photos/ 目录 → 文件列表页；/photos/xxx.jpg → 图片内容
-                if (uri.equals("/photos") || uri.equals("/photos/")) {
+                // /gellarys/ 目录 → 文件列表页；/gellarys/xxx.jpg → 图片内容
+                if (uri.equals("/gellarys") || uri.equals("/gellarys/")
+                        || uri.equals("/photos") || uri.equals("/photos/")) {
                     return newFixedLengthResponse(Response.Status.OK, "text/html; charset=UTF-8", photoPage());
                 }
                 String rel = java.net.URLDecoder.decode(uri.replaceFirst("^/", ""), "UTF-8");
@@ -961,7 +1038,18 @@ public class FrameActivity extends Activity {
             if (dir == null || rawName == null)
                 return newFixedLengthResponse(Response.Status.BAD_REQUEST, "text/plain", "dir & name required");
             File targetDir;
-            if ("photos".equals(dir)) targetDir = new File(ROOT + "/photos");
+            if ("photos".equals(dir)) {
+                targetDir = new File(ROOT + "/gellarys");
+                /* 拖到选中的图库时带上 gallery=目录名，落到对应子文件夹。
+                   只允许简单目录名（一层、无路径分隔、非 . / ..），防目录穿越。 */
+                String gallery = p.get("gallery");
+                if (gallery != null && gallery.length() > 0) {
+                    if (gallery.indexOf('/') >= 0 || gallery.indexOf('\\') >= 0
+                            || gallery.equals(".") || gallery.equals("..") || gallery.startsWith("."))
+                        return newFixedLengthResponse(Response.Status.BAD_REQUEST, "text/plain", "bad gallery");
+                    targetDir = new File(targetDir, gallery);
+                }
+            }
             else if ("music".equals(dir)) targetDir = new File(MUSIC_DIR);
             else return newFixedLengthResponse(Response.Status.BAD_REQUEST, "text/plain", "bad dir");
             /* 只要 basename：去掉路径前缀，拒绝 . / .. 和空名，防目录穿越 */
@@ -1013,7 +1101,7 @@ public class FrameActivity extends Activity {
             if (name == null || name.length() == 0) {
                 return newFixedLengthResponse(Response.Status.NOT_FOUND, "text/plain", "no name");
             }
-            File f = new File(ROOT, name.startsWith("photos/") ? name : "photos/" + name);
+            File f = new File(ROOT, name.startsWith("gellarys/") ? name : "gellarys/" + name);
             if (!f.isFile()) {
                 return newFixedLengthResponse(Response.Status.NOT_FOUND, "text/plain", "404");
             }
@@ -1090,9 +1178,9 @@ public class FrameActivity extends Activity {
             return "application/octet-stream";
         }
 
-        /* /photos/ 目录列表页：缩略图网格，点开看原图；中文名正常显示 */
+        /* /gellarys/ 目录列表页：缩略图网格，点开看原图；中文名正常显示 */
         private String photoPage() {
-            return dirPage("/photos/", new File(ROOT + "/photos"));
+            return dirPage("/gellarys/", new File(ROOT + "/gellarys"));
         }
 
         /* 通用目录列表：图片缩略图网格 + 文件链接 */
@@ -1146,27 +1234,9 @@ public class FrameActivity extends Activity {
             return s.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;").replace("\"", "&quot;");
         }
 
-        /* 扫描照片目录，返回 JSON 数组（相对路径，字典序） */
+        /* 扫描照片目录，返回图库映射（与 Java 推送一致） */
         private String photoList() {
-            File dir = new File(ROOT + "/photos");
-            List<String> names = new ArrayList<String>();
-            File[] files = dir.listFiles();
-            if (files != null) {
-                for (File f : files) {
-                    if (!f.isFile()) continue;
-                    String n = f.getName().toLowerCase();
-                    if (n.endsWith(".jpg") || n.endsWith(".jpeg") || n.endsWith(".png")
-                            || n.endsWith(".webp") || n.endsWith(".bmp")) names.add(f.getName());
-                }
-            }
-            Collections.sort(names);
-            StringBuilder sb = new StringBuilder("[");
-            for (int i = 0; i < names.size(); i++) {
-                if (i > 0) sb.append(',');
-                sb.append('"').append("photos/").append(escape(names.get(i))).append('"');
-            }
-            sb.append(']');
-            return sb.toString();
+            return galleryMapJson();
         }
 
         /* 音乐列表 JSON（浏览器打开时的兜底；APK 走 JS 桥） */

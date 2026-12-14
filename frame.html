@@ -21,6 +21,15 @@ html,body{width:100%;height:100%;overflow:hidden;background:#0a0e17;font-family:
 #errbar{position:absolute;left:50%;top:2vh;transform:translateX(-50%);max-width:80vw;background:rgba(200,40,40,.94);color:#fff;border-radius:1.2vh;padding:1.2vh 2vw;font-size:1.5vh;z-index:40;display:none;line-height:1.7;word-break:break-all}
 #updbar{position:absolute;left:50%;top:2vh;transform:translateX(-50%);background:rgba(255,214,138,.92);color:#1a1206;border-radius:1.2vh;padding:1vh 2vw;font-size:1.6vh;font-weight:500;z-index:30;display:none;cursor:pointer;box-shadow:0 4px 18px rgba(0,0,0,.35)}
 #tag:active{opacity:.9}
+/* 图库选择条：贴在照片上方（顶部），避开右侧 205px 竖列；自动换行 */
+#galbar{position:absolute;top:0;left:0;right:205px;z-index:8;display:flex;align-items:flex-start;gap:.8vw;padding:1.6vh 2vw;pointer-events:auto}
+#gallabel{font-size:1.5vh;opacity:.5;letter-spacing:.16em;margin-top:.7vh;white-space:nowrap;flex:0 0 auto}
+#galopts{display:flex;flex-wrap:wrap;align-items:center;gap:.6vw;flex:1 1 auto;min-width:0}
+.gal{font-size:1.6vh;padding:.7vh 1.3vw;border-radius:.9vh;border:1px solid rgba(255,255,255,.16);background:rgba(10,16,28,.38);-webkit-backdrop-filter:blur(8px);color:#fff;cursor:pointer;opacity:.72;white-space:nowrap;line-height:1.2}
+.gal b{opacity:.5;font-weight:400;font-size:1.3vh;margin-left:.4vw}
+.gal.on{background:rgba(255,214,138,.22);border-color:rgba(255,214,138,.6);color:#ffd68a;opacity:1;font-weight:600}
+.gal.on b{opacity:.75}
+.gal:active{opacity:1}
 #tip{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);background:rgba(10,16,28,.9);border:1px solid rgba(255,255,255,.15);border-radius:1.2vh;padding:1.4vh 2.4vw;font-size:1.7vh;opacity:.95;z-index:20;display:none;text-align:center;line-height:1.8}
 #mid{flex:1;display:flex;align-items:center;min-height:0;padding-right:205px;box-sizing:border-box}
 /* 左列：时间在上，天气卡正下方（原尺寸 20vw × 26vh） */
@@ -133,6 +142,7 @@ html,body{width:100%;height:100%;overflow:hidden;background:#0a0e17;font-family:
   <div class="bg on" id="bg0"></div>
   <div class="bg" id="bg1"></div>
   <div id="veil"></div>
+  <div id="galbar"><span id="gallabel">图库</span><span id="galopts"></span></div>
   <div id="wrap">
     <div id="mid">
       <div id="gap"></div>
@@ -249,6 +259,8 @@ function applyPX(){
     /* 7 天卡的退让量由 CSS 控制（.day 严格 1/7 铺满，margin-right 补右列 padding） */
     e=document.getElementById('mid');
     if(e)e.style.paddingRight=PX.musicW+'px';
+    e=document.getElementById('galbar');
+    if(e)e.style.right=PX.musicW+'px';
   }catch(e){}
 }
 window.addEventListener('resize',function(){setTimeout(function(){applyPX();drawChart();drawDayChart();},100);},false);
@@ -296,7 +308,7 @@ var LANG = 'auto';
    =================================================================== */
 var I18N = {
   zh:{
-    title:'电子画框', music:'音乐', unitTitle:'温度单位', tabMusic:'音乐', tabFm:'收音机', fmOff:'FM 关闭', fmOn:'FM 播放中', fmSearch:'搜台中…', notPlaying:'未播放', prev:'上一首', playpause:'播放/暂停', next:'下一首',
+    title:'电子画框', music:'音乐', unitTitle:'温度单位', galleryLabel:'图库', galleryAll:'全部', tabMusic:'音乐', tabFm:'收音机', fmOff:'FM 关闭', fmOn:'FM 播放中', fmSearch:'搜台中…', notPlaying:'未播放', prev:'上一首', playpause:'播放/暂停', next:'下一首',
     volDown:'减小音量', volUp:'增大音量', chartBase:'24H 温度 / 降水概率', chartFmt:'24H {a}~{b}{u} · 降水概率',
     updated:'数据 {s}', emptyMusic:'把音乐文件放进<br>/sdcard/frame/music/<br>（电脑：MTP 拖入）<br><br>mp3 m4a mp4 aac ogg<br>wav flac mid amr wma<br>mka opus ape aiff',
     updating:'更新中…', online:'在线 · {s}', offline:'离线 · 缓存数据', timeout:'超时 · 缓存数据', noNet:'网络不可用 · 缓存数据',
@@ -310,7 +322,7 @@ var I18N = {
     week:['周日','周一','周二','周三','周四','周五','周六']
   },
   en:{
-    title:'Photo Frame', music:'Music', unitTitle:'Temp unit', tabMusic:'Music', tabFm:'Radio', fmOff:'FM off', fmOn:'FM playing', fmSearch:'Searching…', notPlaying:'Not playing', prev:'Previous', playpause:'Play / Pause', next:'Next',
+    title:'Photo Frame', music:'Music', unitTitle:'Temp unit', galleryLabel:'Albums', galleryAll:'All', tabMusic:'Music', tabFm:'Radio', fmOff:'FM off', fmOn:'FM playing', fmSearch:'Searching…', notPlaying:'Not playing', prev:'Previous', playpause:'Play / Pause', next:'Next',
     volDown:'Volume down', volUp:'Volume up', chartBase:'24H temp / rain chance', chartFmt:'24H {a}~{b}{u} · rain {s}%',
     updated:'Updated {s}', emptyMusic:'Drop music files into<br>/sdcard/frame/music/<br>(via USB / MTP)<br><br>mp3 m4a mp4 aac ogg<br>wav flac mid amr wma<br>mka opus ape aiff',
     updating:'Updating…', online:'Online · {s}', offline:'Offline · cached', timeout:'Timeout · cached', noNet:'No network · cached',
@@ -324,7 +336,7 @@ var I18N = {
     week:['Sun','Mon','Tue','Wed','Thu','Fri','Sat']
   },
   ja:{
-    title:'フォトフレーム', music:'音楽', unitTitle:'温度単位', tabMusic:'音楽', tabFm:'ラジオ', fmOff:'FM オフ', fmOn:'FM 受信中', fmSearch:'探索中…', notPlaying:'再生なし', prev:'前へ', playpause:'再生 / 一時停止', next:'次へ',
+    title:'フォトフレーム', music:'音楽', unitTitle:'温度単位', galleryLabel:'アルバム', galleryAll:'すべて', tabMusic:'音楽', tabFm:'ラジオ', fmOff:'FM オフ', fmOn:'FM 受信中', fmSearch:'探索中…', notPlaying:'再生なし', prev:'前へ', playpause:'再生 / 一時停止', next:'次へ',
     volDown:'音量 −', volUp:'音量 +', chartBase:'24H 気温 / 降水確率', chartFmt:'24H {a}~{b}{u} · 降水確率',
     updated:'更新 {s}', emptyMusic:'音楽ファイルを<br>/sdcard/frame/music/ へ<br>（USB / MTP で転送）<br><br>mp3 m4a mp4 aac ogg<br>wav flac mid amr wma<br>mka opus ape aiff',
     updating:'更新中…', online:'オンライン · {s}', offline:'オフライン · キャッシュ', timeout:'タイムアウト · キャッシュ', noNet:'ネットワークなし · キャッシュ',
@@ -338,7 +350,7 @@ var I18N = {
     week:['日','月','火','水','木','金','土']
   },
   ko:{
-    title:'포토 프레임', music:'음악', unitTitle:'온도 단위', tabMusic:'음악', tabFm:'라디오', fmOff:'FM 꺼짐', fmOn:'FM 수신 중', fmSearch:'검색 중…', notPlaying:'재생 중 아님', prev:'이전 곡', playpause:'재생 / 일시정지', next:'다음 곡',
+    title:'포토 프레임', music:'음악', unitTitle:'온도 단위', galleryLabel:'앨범', galleryAll:'전체', tabMusic:'음악', tabFm:'라디오', fmOff:'FM 꺼짐', fmOn:'FM 수신 중', fmSearch:'검색 중…', notPlaying:'재생 중 아님', prev:'이전 곡', playpause:'재생 / 일시정지', next:'다음 곡',
     volDown:'볼륨 낮추기', volUp:'볼륨 높이기', chartBase:'24H 기온 / 강수확률', chartFmt:'24H {a}~{b}{u} · 강수확률',
     updated:'업데이트 {s}', emptyMusic:'음악 파일을<br>/sdcard/frame/music/ 에 넣으세요<br>(USB / MTP 전송)<br><br>mp3 m4a mp4 aac ogg<br>wav flac mid amr wma<br>mka opus ape aiff',
     updating:'업데이트 중…', online:'온라인 · {s}', offline:'오프라인 · 캐시', timeout:'시간 초과 · 캐시', noNet:'네트워크 없음 · 캐시',
@@ -372,6 +384,7 @@ function applyLang(){
   var set=function(id,txt){var e=document.getElementById(id);if(e)e.textContent=txt;};
   set('pagetitle',d.title); set('mtitleText',d.music); set('mnow',mCurName||d.notPlaying);
   set('tabBtnMusic',d.tabMusic); set('tabBtnFm',d.tabFm); set('unitTitle',d.unitTitle||'温度单位');
+  set('gallabel',d.galleryLabel||'图库');
   var fst=document.getElementById('fmstatus');if(fst)fst.textContent=fmOn?d.fmOn:d.fmOff;
   set('updbar',d.updateBar); /* 按钮是 SVG，只改 title，不动内容 */
   var bt={mprev:d.prev,mplay:d.playpause,mnext:d.next,mvdn:d.volDown,mvup:d.volUp};
@@ -489,6 +502,7 @@ function refreshAllText(){
   var WXNOW=(typeof WX!=='undefined')?WX:null;
   if(WXNOW){localizeWX(WXNOW);render(WXNOW);}
   tick();markMusic();applyPX();
+  if(typeof renderGalBar==='function')renderGalBar();  /* 图库"全部"文案随语言刷新 */
   var m=document.getElementById('mnow');
   if(m)m.textContent=mCurName||__t('notPlaying');
   var box=document.getElementById('mlist');
@@ -615,53 +629,100 @@ function tick(){
   document.getElementById('ss').textContent=':'+('0'+d.getSeconds()).slice(-2);
   document.getElementById('date').innerHTML=__t('dateFmt',{m:d.getMonth()+1,d:d.getDate()})+' <span id="week">'+__t('week')[d.getDay()]+'</span>';
 }
-/* ---- 照片墙 ----
-   APK：Java 层扫描 /sdcard/frame/photos/ 目录，setPhotos([...]) 注入任意文件名的全部图片。
-   Via 兜底：file:// JS 无权列目录，只能猜 photo1.jpg…photo20.jpg，已注入则跳过。
-   有照片播照片，没有退回内置渐变。---- */
-var PHOTOS=[], photoInjected=false, bgTimer=null, photoSig=null;
-window.setPhotos=function(arr){
-  if(!arr||!arr.length)return;
-  PHOTOS=arr;photoInjected=true;
-  var t=document.getElementById('tag');if(t)t.textContent='照片墙 · '+PHOTOS.length+' 张';
+/* ---- 照片墙 · 多图库 ----
+   目录 /sdcard/frame/gellarys/：根目录图片 = "全部"，每个一级子目录 = 一个图库。
+   Java 推 {order:[key...], data:{key:[url...]}}，key="" 是根目录"全部"。
+   当前图库记在 localStorage(frame_gallery)，换图库即换轮播内容。
+   Via file:// 无法列目录，退回猜 photo1.jpg…photo20.jpg。 ---- */
+var PHOTOS=[], photoInjected=false, bgTimer=null, photoSig=null, curListSig=null;
+var GALMAP={order:[],data:{}}, CUR_GAL='';
+var isArr=function(o){return Object.prototype.toString.call(o)==='[object Array]';};
+function escHtml(s){return String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');}
+/* 把后端映射/旧版数组统一成 {order,data}；空图库也保留在 order 里（还没拷完也能看见） */
+function normalizeMap(map){
+  var out={order:[],data:{}};
+  if(isArr(map)){out.order=[''];out.data={'':map.slice(0)};return out;}
+  if(!map||!map.data)return out;
+  var order=isArr(map.order)?map.order:[], seen={};
+  function add(k){if(k===null||k===undefined)return;k=''+k;if(seen[k])return;seen[k]=1;out.order.push(k);}
+  if(map.data.hasOwnProperty(''))add('');
+  for(var i=0;i<order.length;i++)add(order[i]);
+  for(var k in map.data){if(map.data.hasOwnProperty(k))add(k);}
+  for(var i=0;i<out.order.length;i++){
+    var key=out.order[i], arr=map.data[key];
+    out.data[key]=isArr(arr)?arr.slice(0):[];
+  }
+  return out;
+}
+function mapSig(m){
+  var s=(m.order||[]).join('|')+'#';
+  for(var i=0;i<m.order.length;i++){var k=m.order[i];s+=k+':'+((m.data[k]||[]).join(','))+';';}
+  return s;
+}
+function renderGalBar(){
+  var box=document.getElementById('galopts');if(!box)return;
+  var order=GALMAP.order||[];
+  if(!order.length){box.innerHTML='';return;}
+  var h='';
+  for(var i=0;i<order.length;i++){
+    var k=order[i];
+    var label=(k==='')?__t('galleryAll'):k;
+    var n=(GALMAP.data[k]||[]).length;
+    h+='<span class="gal'+(k===CUR_GAL?' on':'')+'" data-gal="'+escHtml(k)+'">'
+      +escHtml(label)+'<b>'+n+'</b></span>';
+  }
+  box.innerHTML=h;
+}
+function selectGal(key){
+  if(key===CUR_GAL)return;
+  CUR_GAL=key;
+  try{localStorage.setItem('frame_gallery',key);}catch(e){}
+  renderGalBar();
+  var list=GALMAP.data[key]||[];
+  curListSig=list.join('|');
+  PHOTOS=list;photoInjected=true;
   startBg();
-};
-/* APK 目录轮询推送：新列表已带 photos/ 前缀 */
-window.onPhotosChanged=function(arr){
-  if(!arr||!arr.length)return;
-  var sig=arr.join('|');
-  if(sig===photoSig)return;      /* 一致 → 什么都不做 */
-  photoSig=sig;
-  PHOTOS=arr;photoInjected=true;
-  var t=document.getElementById('tag');if(t)t.textContent='照片墙 · '+PHOTOS.length+' 张';
-  startBg();
-};
-/* 从 httpd 拉真实文件列表；列表变化才重启轮播。
-   每 30 秒轮询 → MTP 拖进新照片后画框自动更新，不用重启 App。 */
+}
+/* 应用一份图库映射：数据没变则什么都不做；当前图库被删则退回第一个。 */
+function applyPhotoMap(map){
+  if(!map)return;
+  var m=normalizeMap(map);
+  var sig=mapSig(m);
+  if(sig===photoSig)return;           /* 完全一致 → 不重启轮播、不动 DOM */
+  photoSig=sig;GALMAP=m;
+  var saved='';try{saved=localStorage.getItem('frame_gallery');}catch(e){}
+  if(saved===null)saved='';
+  if(!GALMAP.data.hasOwnProperty(saved))
+    saved=GALMAP.order.length?GALMAP.order[0]:'';
+  CUR_GAL=saved;
+  try{localStorage.setItem('frame_gallery',CUR_GAL);}catch(e){}
+  renderGalBar();
+  var list=GALMAP.data[CUR_GAL]||[];
+  var lsig=list.join('|');
+  if(lsig!==curListSig){              /* 只有当前图库内容变了才重启轮播 */
+    curListSig=lsig;PHOTOS=list;photoInjected=true;startBg();
+  }else{PHOTOS=list;}
+}
+/* 旧版 bridge 注入（只有平铺数组）：当作"全部"图库 */
+window.setPhotos=function(arr){if(isArr(arr)&&arr.length)applyPhotoMap(arr);};
+/* APK 目录轮询推送：新映射 {order,data}，兼容旧版数组 */
+window.onPhotosChanged=function(map){applyPhotoMap(map);};
+/* 从 httpd 拉图库映射；每 30 秒轮询 → MTP 改文件后画框自动更新 */
 function refreshPhotos(){
   if(location.protocol!=='http:')return;
   var x=new XMLHttpRequest();
   x.open('GET','/api/photos',true);
   x.onreadystatechange=function(){
     if(x.readyState!==4||x.status!==200)return;
-    try{
-      var arr=JSON.parse(x.responseText);
-      if(!arr||!arr.length)return;
-      /* 列表完全一致 → 什么都不做（不重启轮播，不动 DOM） */
-      if(photoInjected && arr.join('|')===PHOTOS.join('|'))return;
-      photoSig=arr.join('|');
-      PHOTOS=arr;photoInjected=true;
-      var t=document.getElementById('tag');if(t)t.textContent='照片墙 · '+PHOTOS.length+' 张';
-      startBg();
-    }catch(e){}
+    try{applyPhotoMap(JSON.parse(x.responseText));}catch(e){}
   };
   x.send();
 }
 function probePhotos(){
-  /* 同源时先问本地 httpd 要真实文件列表（任意文件名，自动扫描） */
+  /* 同源：先问本地 httpd 要真实图库映射 */
   if(location.protocol==='http:'){
     refreshPhotos();
-    setInterval(refreshPhotos,30000);   // MTP 改文件后自动感知
+    setInterval(refreshPhotos,30000);
     return;
   }
   /* Via file:// 兜底：无权列目录，只能猜 photo1.jpg…photo20.jpg */
@@ -670,21 +731,29 @@ function probePhotos(){
     for(var e=0;e<exts.length;e++){
       (function(k,ext){
         var im=new Image();
-        im.onload=function(){if(!found[k])found[k]='photos/photo'+k+ext;};
-        im.src='photos/photo'+k+ext;
+        im.onload=function(){if(!found[k])found[k]='gellarys/photo'+k+ext;};
+        im.src='gellarys/photo'+k+ext;
       })(i,exts[e]);
     }
   }
   setTimeout(function(){
-    if(photoInjected)return;               // APK 已注入真实列表，探测结果作废
+    if(photoInjected)return;
     var arr=[];for(var j=1;j<=MAX;j++)if(found[j])arr.push(found[j]);
-    if(arr.length){
-      PHOTOS=arr;
-      var t=document.getElementById('tag');if(t)t.textContent='照片墙 · '+PHOTOS.length+' 张';
-    }
-    startBg();
+    if(arr.length)applyPhotoMap(arr);else startBg();
   },1200);
 }
+/* 点图库 chip：事件委托，兼容 Android 4.4 WebView */
+(function(){
+  var box=document.getElementById('galopts');
+  if(!box)return;
+  box.addEventListener('click',function(e){
+    var t=e.target;
+    while(t&&t!==box&&!(t.className&&(' '+t.className+' ').indexOf(' gal ')>-1))t=t.parentNode;
+    if(!t||t===box||!t.getAttribute)return;
+    if(e&&e.stopPropagation)e.stopPropagation();
+    selectGal(t.getAttribute('data-gal'));
+  },false);
+})();
 function startBg(){
   if(bgTimer){clearInterval(bgTimer);bgTimer=null;}
   var list=PHOTOS.length?PHOTOS:BGS;
@@ -698,7 +767,7 @@ function startBg(){
     /* 缩略图：原图 2736x3648 解码占 38MB，207 张能把 WebView 撑爆。
        APK 侧 /api/thumb 返回 960 边长（约 1.2MB）+ no-store，内存恒定。
        浏览器/Via 没这个接口时退回原图。 */
-    var src = (location.protocol==='http:' && url.indexOf('photos/')===0)
+    var src = (location.protocol==='http:' && url.indexOf('gellarys/')===0)
       ? '/api/thumb?name='+encodeURIComponent(url) : url;
     var im=new Image();
     im.onload=function(){
@@ -1041,9 +1110,10 @@ function initDrop(){
     curDir=dir;
     mask.style.display='block';
     mask.className=dir==='music'?'music':'';
+    var galName=(typeof CUR_GAL!=='undefined'&&CUR_GAL)?CUR_GAL:__t('galleryAll');
     msg.innerHTML=dir==='music'
       ? '松开鼠标 · 上传到 <b>音乐 music</b>'
-      : '松开鼠标 · 上传到 <b>照片 photos</b>';
+      : '松开鼠标 · 上传到 <b>'+escHtml(galName)+' 图库</b>';
     stage.className=dir==='music'?'drop-music':'drop-photos';
     music.className=dir==='music'?'drop-hi':'';
   }
@@ -1090,7 +1160,11 @@ function uploadDrop(files,dir){
     (function(f){
       var name=f.name||('upload_'+Date.now()+'_'+i);
       var x=new XMLHttpRequest();
-      x.open('POST','/api/upload?dir='+dir+'&name='+encodeURIComponent(name),true);
+      var url='/api/upload?dir='+dir+'&name='+encodeURIComponent(name);
+      /* 照片拖入当前图库：CUR_GAL="" 表示根目录"全部"，不传 gallery 参数 */
+      if(dir==='photos'&&typeof CUR_GAL!=='undefined'&&CUR_GAL)
+        url+='&gallery='+encodeURIComponent(CUR_GAL);
+      x.open('POST',url,true);
       x.setRequestHeader('Content-Type','application/octet-stream');
       x.onreadystatechange=function(){
         if(x.readyState!==4)return;

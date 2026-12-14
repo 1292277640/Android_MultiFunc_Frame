@@ -13,7 +13,7 @@
 
 ## ✨ Features / 功能
 
-- 🖼️ **Photo slideshow / 照片轮播** — drop images into `/sdcard/frame/photos/`, auto-detected in ~1s, 15s interval with preloading (no flicker). Photos fit completely and centered (`contain`, no cropping); EXIF orientation is baked into thumbnails so portrait shots display upright.
+- 🖼️ **Photo slideshow + galleries / 照片轮播与多图库** — drop images into `/sdcard/frame/gellarys/`; every first-level subfolder becomes a selectable gallery, shown as chips above the photo (current one remembered). Auto-detected in ~1s, 15s interval with preloading (no flicker). Photos fit completely and centered (`contain`, no cropping); EXIF orientation is baked into thumbnails so portrait shots display upright.
 - 🎵 **Music player / 音乐播放** — native `MediaPlayer`, supports mp3 / m4a / mp4 / aac / ogg / wav / **flac** / mid / amr / wma / mka / opus / ape / aiff. Click to play, auto-next, and **system-level volume control** (works with Bluetooth speakers). Startup volume is set to 50% to avoid sudden loud music.
 - 📻 **FM radio / 收音机** — tab next to Music, driven by MTK `libfmjni.so` + `/dev/fm`. Power on/off, tune 87.5–108 MHz, seek up/down, live signal-strength bar. No headset check required — works with a simple antenna wired to the headset-GND inductor node (software bypasses the wired-headset detection). Music and FM share the same volume slider (both `STREAM_MUSIC` and MTK `STREAM_FM`); switching to the FM tab auto-stops music.
 - 🌤️ **Live weather / 实时天气** — open-meteo API via local proxy, 15-day forecast with temperature trend curve, auto-refresh every 30 min with offline cache.
@@ -43,7 +43,7 @@ adb install -r android-frame.apk
 ### 2. Set up folders / 建目录
 
 ```bash
-adb shell mkdir -p /sdcard/frame/photos /sdcard/frame/music
+adb shell mkdir -p /sdcard/frame/gellarys /sdcard/frame/music
 adb push frame.html /sdcard/frame/frame.html
 adb push bg1.jpg bg2.jpg bg3.jpg bg4.jpg /sdcard/frame/
 ```
@@ -51,7 +51,7 @@ adb push bg1.jpg bg2.jpg bg3.jpg bg4.jpg /sdcard/frame/
 Then copy your photos and music into those folders (via MTP/USB or `adb push`):
 
 ```bash
-adb push my_photo.jpg /sdcard/frame/photos/
+adb push my_photo.jpg /sdcard/frame/gellarys/
 adb push my_song.mp3  /sdcard/frame/music/
 ```
 
@@ -69,13 +69,14 @@ The app starts in landscape fullscreen and hides the system bars. Photos and mus
 
 | 放什么 / What | 目录 / Folder | 支持格式 / Formats |
 |---|---|---|
-| 照片 / Photos | `/sdcard/frame/photos/` | `.jpg` `.jpeg` `.png` `.webp` `.bmp` |
+| 照片 / Photos | `/sdcard/frame/gellarys/` | `.jpg` `.jpeg` `.png` `.webp` `.bmp` |
 | 音乐 / Music | `/sdcard/frame/music/` | `.mp3` `.m4a` `.mp4` `.aac` `.ogg` `.wav` `.flac` `.mid` `.amr` `.wma` `.mka` `.ape` `.aiff` |
 | 页面 / UI | `/sdcard/frame/frame.html` | 主页面，改完直接覆盖即可热更新 |
 | 壁纸 / Wallpapers | `/sdcard/frame/bg1.jpg` ~ `bg4.jpg` | 没有照片时的默认背景 |
 
 **要点 / Notes:**
-- 子目录名必须是 `photos` 和 `music`（小写、复数），别放错地方。
+- 子目录名必须是 `gellarys` 和 `music`（小写），别放错地方。
+- **多图库**：照片直接放 `gellarys/` 根目录 → "全部"图库；在 `gellarys/` 下建任意子目录（如 `旅行`、`宝宝`）→ 每个子目录自动成为一个独立图库，照片上方会列出所有图库供切换，当前选择会被记住。
 - 文件名可以任意（包括中文），代码会自动扫描，不需要按 `photo1.jpg` 这样编号。
 - 文件复制完成后约 1 秒会自动出现在画框上；**不用重启 App**。
 - 复制过程中不会把"半个文件"加进列表——文件大小和修改时间稳定 3 次扫描后才认定复制完成。
@@ -83,18 +84,18 @@ The app starts in landscape fullscreen and hides the system bars. Photos and mus
 
 用 MTP 拖拽：
 ```
-此电脑 → 平板设备 → 内部存储 → frame → photos / music
+此电脑 → 平板设备 → 内部存储 → frame → gellarys / music
 ```
 
 **网页拖放上传（新）** — 平板连上 WiFi 后，在同一局域网的电脑浏览器打开：
 ```
 http://<平板IP>:8080/
 ```
-把照片直接拖到画面背景区域 → 存进 `photos/`；把音乐拖到右侧音乐栏 → 存进 `music/`。松开鼠标即上传，可一次拖多个文件，中文文件名也支持。上传完画面约 1 秒后自动更新。App 内置 HTTP 服务监听 `0.0.0.0:8080`（不只是本机），无需 MTP 数据线。
+把照片直接拖到画面背景区域 → 存进**当前选中的图库**（在 `gellarys/` 根目录就是"全部"，选中某图库则存进对应子目录）；把音乐拖到右侧音乐栏 → 存进 `music/`。松开鼠标即上传，可一次拖多个文件，中文文件名也支持。上传完画面约 1 秒后自动更新。App 内置 HTTP 服务监听 `0.0.0.0:8080`（不只是本机），无需 MTP 数据线。
 
 用命令行：
 ```bash
-adb push 照片.jpg /sdcard/frame/photos/
+adb push 照片.jpg /sdcard/frame/gellarys/
 adb push 歌曲.flac /sdcard/frame/music/
 ```
 
