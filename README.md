@@ -14,6 +14,7 @@
 ## ✨ Features / 功能
 
 - 🖼️ **Photo slideshow + galleries / 照片轮播与多图库** — drop images into `/sdcard/frame/gellarys/`; every first-level subfolder becomes a selectable gallery, shown as chips above the photo (current one remembered). Auto-detected in ~1s, 15s interval with preloading (no flicker). Photos fit completely and centered (`contain`, no cropping); EXIF orientation is baked into thumbnails so portrait shots display upright.
+- 📤 **Browser drag-drop upload / 网页拖放上传** — open `http://<tablet-ip>:8080/` on a LAN computer; drop photos onto the background (into the currently selected gallery) or music onto the right panel. No MTP cable, up to 2 GB per file, multi-file and Chinese filenames supported; upload errors are shown on screen.
 - 🎵 **Music player / 音乐播放** — native `MediaPlayer`, supports mp3 / m4a / mp4 / aac / ogg / wav / **flac** / mid / amr / wma / mka / opus / ape / aiff. Click to play, auto-next, and **system-level volume control** (works with Bluetooth speakers). Startup volume is set to 50% to avoid sudden loud music.
 - 📻 **FM radio / 收音机** — tab next to Music, driven by MTK `libfmjni.so` + `/dev/fm`. Power on/off, tune 87.5–108 MHz, seek up/down, live signal-strength bar. No headset check required — works with a simple antenna wired to the headset-GND inductor node (software bypasses the wired-headset detection). Music and FM share the same volume slider (both `STREAM_MUSIC` and MTK `STREAM_FM`); switching to the FM tab auto-stops music.
 - 🌤️ **Live weather / 实时天气** — open-meteo API via local proxy, 15-day forecast with temperature trend curve, auto-refresh every 30 min with offline cache.
@@ -69,33 +70,48 @@ The app starts in landscape fullscreen and hides the system bars. Photos and mus
 
 | 放什么 / What | 目录 / Folder | 支持格式 / Formats |
 |---|---|---|
-| 照片 / Photos | `/sdcard/frame/gellarys/` | `.jpg` `.jpeg` `.png` `.webp` `.bmp` |
+| 照片 / Photos | `/sdcard/frame/gellarys/<图库名>/` | `.jpg` `.jpeg` `.png` `.webp` `.bmp` |
 | 音乐 / Music | `/sdcard/frame/music/` | `.mp3` `.m4a` `.mp4` `.aac` `.ogg` `.wav` `.flac` `.mid` `.amr` `.wma` `.mka` `.ape` `.aiff` |
 | 页面 / UI | `/sdcard/frame/frame.html` | 主页面，改完直接覆盖即可热更新 |
 | 壁纸 / Wallpapers | `/sdcard/frame/bg1.jpg` ~ `bg4.jpg` | 没有照片时的默认背景 |
 
-**要点 / Notes:**
-- 子目录名必须是 `gellarys` 和 `music`（小写），别放错地方。
-- **多图库**：照片直接放 `gellarys/` 根目录 → "全部"图库；在 `gellarys/` 下建任意子目录（如 `旅行`、`宝宝`）→ 每个子目录自动成为一个独立图库，照片上方会列出所有图库供切换，当前选择会被记住。
-- 文件名可以任意（包括中文），代码会自动扫描，不需要按 `photo1.jpg` 这样编号。
-- 文件复制完成后约 1 秒会自动出现在画框上；**不用重启 App**。
-- 复制过程中不会把"半个文件"加进列表——文件大小和修改时间稳定 3 次扫描后才认定复制完成。
-- 大照片没关系：App 会自动生成缩略图轮播，不会吃掉内存。
+### 🗂️ 分图库 / Galleries
 
-用 MTP 拖拽：
+`gellarys/` 下**每个一级子目录就是一个独立图库**，图库名直接用文件夹名（支持中文）：
+
 ```
-此电脑 → 平板设备 → 内部存储 → frame → gellarys / music
+/sdcard/frame/gellarys/
+├── NASA/          ← 图库「NASA」
+│   ├── 001.jpg
+│   └── 002.jpg
+├── PRIVATE/       ← 图库「PRIVATE」
+│   └── 003.jpg
+└── 旅行/          ← 图库「旅行」
+    └── 004.jpg
 ```
 
-**网页拖放上传（新）** — 平板连上 WiFi 后，在同一局域网的电脑浏览器打开：
-```
-http://<平板IP>:8080/
-```
-把照片直接拖到画面背景区域 → 存进**当前选中的图库**（在 `gellarys/` 根目录就是"全部"，选中某图库则存进对应子目录）；把音乐拖到右侧音乐栏 → 存进 `music/`。松开鼠标即上传，可一次拖多个文件，中文文件名也支持。上传完画面约 1 秒后自动更新。App 内置 HTTP 服务监听 `0.0.0.0:8080`（不只是本机），无需 MTP 数据线。
+- 照片上方会列出所有图库按钮（每个带张数），点一下切换轮播；当前图库记到 `localStorage`，重启后仍记得。
+- 根目录平铺的照片归入「全部」图库；**只有一级子目录才算图库**，再往里套一层不生效。
+- 空图库也会显示（点进去没照片时回退到默认壁纸）。
+- 文件名可以任意（包括中文），无需按 `photo1.jpg` 编号。
+- 文件复制完成后约 1 秒自动出现；复制过程中的"半个文件"不会进列表（大小 + 修改时间连续 3 次扫描稳定才收录）。
+- 大照片自动在 App 端压成缩略图，不占 WebView 内存。
+
+### 📤 网页拖放上传 / Drag-drop upload
+
+平板连上 WiFi 后，在同一局域网的电脑浏览器打开 `http://<平板IP>:8080/`：
+
+- **照片**拖到画面背景区域 → 存进**当前选中的图库**（没选则兜底到第一个图库，不会写进不显示的根目录）。
+- **音乐**拖到右侧音乐栏 → 存进 `music/`。
+- 松开即上传，可一次拖多个文件，中文文件名支持；**单文件上限 2 GB**（够放整张音乐合辑）。
+- 上传完画面约 1 秒自动更新，不用重启 App。失败时屏幕会直接显示 HTTP 状态和服务器报错，方便定位。
+- App 内置 HTTP 服务监听 `0.0.0.0:8080`（不只是本机），无需 MTP 数据线。
+
+用 MTP 拖拽的路径：`此电脑 → 平板设备 → 内部存储 → frame → gellarys / music`
 
 用命令行：
 ```bash
-adb push 照片.jpg /sdcard/frame/gellarys/
+adb push 照片.jpg /sdcard/frame/gellarys/NASA/
 adb push 歌曲.flac /sdcard/frame/music/
 ```
 
