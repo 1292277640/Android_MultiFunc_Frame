@@ -1161,21 +1161,34 @@ function uploadDrop(files,dir){
       var name=f.name||('upload_'+Date.now()+'_'+i);
       var x=new XMLHttpRequest();
       var url='/api/upload?dir='+dir+'&name='+encodeURIComponent(name);
-      /* 照片拖入当前图库：CUR_GAL="" 表示根目录"全部"，不传 gallery 参数 */
-      if(dir==='photos'&&typeof CUR_GAL!=='undefined'&&CUR_GAL)
-        url+='&gallery='+encodeURIComponent(CUR_GAL);
+      /* 照片必须落进某个图库：优先当前选中，空则兜底到第一个图库。
+         绝不落到 gellarys 根目录——那是不显示的隐形图库。 */
+      if(dir==='photos'){
+        var gal=CUR_GAL;
+        if(!gal && typeof GALMAP!=='undefined' && GALMAP.order && GALMAP.order.length)
+          gal=GALMAP.order[0];
+        if(gal)url+='&gallery='+encodeURIComponent(gal);
+      }
       x.open('POST',url,true);
       x.setRequestHeader('Content-Type','application/octet-stream');
+      var errs=[];
       x.onreadystatechange=function(){
         if(x.readyState!==4)return;
-        if(x.status===200)ok++;else fail++;
+        if(x.status===200){ok++;}
+        else{
+          fail++;
+          var why='HTTP '+x.status;
+          try{var b=x.responseText;if(b)why+=' · '+b.slice(0,80);}catch(e2){}
+          errs.push(name+' → '+why);
+        }
         if(ok+fail===n){
-          showTip('上传完成 · 成功 '+ok+(fail?(' · 失败 '+fail):''));
+          showTip('上传完成 · 成功 '+ok+(fail?(' · 失败 '+fail+'<br><small>'+errs.join('<br>')+'</small>'):''));
           if(dir==='photos'&&typeof refreshPhotos==='function')refreshPhotos();
           if(dir==='music'&&typeof loadMusic==='function')loadMusic();
         }
       };
-      try{x.send(f);}catch(e){fail++;}
+      try{x.send(f);}catch(e){fail++;errs.push(name+' → '+e.message);
+        showTip('上传异常 · '+name+'<br><small>'+e.message+'</small>');}
     })(files[i]);
   }
 }
